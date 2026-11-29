@@ -138,9 +138,9 @@ class CaseAndForumController extends Controller
 
         $displayName = $user->isMahasiswa()
             ? 'Mahasiswa #'.rand(100, 999)
-            : ($user->isDosen() ? 'Dosen PA Konselor' : 'Admin SIKERA');
+            : 'Admin SIKERA';
 
-        $roleBadge = $user->role === 'dosen_pa' ? 'dosen_pa' : ($user->role === 'admin' ? 'admin' : 'mahasiswa');
+        $roleBadge = $user->isAdmin() ? 'admin' : 'mahasiswa';
 
         $reply = ForumReply::create([
             'forum_thread_id' => $thread->id,
@@ -150,7 +150,7 @@ class CaseAndForumController extends Controller
             'reply_content' => $request->reply_content,
         ]);
 
-        if ($user->isDosen() || $user->isAdmin()) {
+        if ($user->isAdmin()) {
             $thread->update(['is_answered_by_counselor' => true]);
         }
 

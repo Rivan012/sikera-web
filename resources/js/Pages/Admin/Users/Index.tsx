@@ -41,7 +41,6 @@ interface AdminUsersProps {
     searchQuery: string | null;
     totalAllUsers: number;
     totalMhsUsers: number;
-    totalDosenUsers: number;
     totalAdminUsers: number;
 }
 
@@ -51,7 +50,6 @@ export default function Index({
     searchQuery,
     totalAllUsers,
     totalMhsUsers,
-    totalDosenUsers,
     totalAdminUsers,
 }: AdminUsersProps) {
     const { auth } = usePage<SharedProps>().props;
@@ -174,7 +172,6 @@ export default function Index({
     const tabs = [
         { key: 'all', label: `Semua (${totalAllUsers})` },
         { key: 'mahasiswa', label: `Mahasiswa (${totalMhsUsers})` },
-        { key: 'dosen_pa', label: `Dosen PA (${totalDosenUsers})` },
         { key: 'admin', label: `Admin (${totalAdminUsers})` },
     ];
 
@@ -269,10 +266,10 @@ export default function Index({
                                         </TableCell>
                                         <TableCell>
                                             <Badge
-                                                color={u.role === 'admin' ? 'error' : u.role === 'dosen_pa' ? 'info' : 'primary'}
+                                                color={u.role === 'admin' ? 'error' : 'primary'}
                                                 size="sm"
                                             >
-                                                {u.role === 'admin' ? 'Admin' : u.role === 'dosen_pa' ? 'Dosen PA' : 'Mahasiswa'}
+                                                {u.role === 'admin' ? 'Admin' : 'Mahasiswa'}
                                             </Badge>
                                         </TableCell>
                                         <TableCell>
@@ -361,7 +358,6 @@ export default function Index({
                                     onChange={(e) => form.setData('role', e.target.value as UserRole)}
                                 >
                                     <option value="mahasiswa">Mahasiswa Responden</option>
-                                    <option value="dosen_pa">Dosen Pembimbing Akademik</option>
                                     <option value="admin">Super Admin</option>
                                 </Select>
                             </div>

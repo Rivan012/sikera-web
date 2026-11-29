@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Akun Awal (Admin, Dosen PA, Mahasiswa)
+        // 1. Akun Awal (Admin dan Mahasiswa)
         $admin = User::create([
             'name' => 'Tim Peneliti Super Admin',
             'initials' => 'TP-Admin',
@@ -32,24 +32,6 @@ class DatabaseSeeder extends Seeder
             'pendidikan_terakhir' => 'S2 / Magister Kesehatan',
             'fakultas' => 'Universitas Bengkulu',
             'prodi' => 'Magister Kesehatan / Tim Peneliti',
-            'gender' => 'P',
-            'is_biodata_filled' => true,
-            'pretest_completed' => true,
-            'posttest_completed' => true,
-            'password' => Hash::make('password'),
-        ]);
-
-        $dosen = User::create([
-            'name' => 'Dr. Rina Novita, M.Kes (Dosen PA)',
-            'initials' => 'RN-Dosen',
-            'email' => 'dosen@unib.ac.id',
-            'nim' => '198503122010122001',
-            'role' => 'dosen_pa',
-            'usia' => 39,
-            'agama' => 'Islam',
-            'pendidikan_terakhir' => 'S3 / Doktor Kesehatan',
-            'fakultas' => 'Fakultas Keguruan dan Ilmu Pendidikan (FKIP)',
-            'prodi' => 'Pendidikan Biologi',
             'gender' => 'P',
             'is_biodata_filled' => true,
             'pretest_completed' => true,

@@ -12,7 +12,7 @@ class LandingPageTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_landing_page_renders_database_curriculum_posters_and_honest_contact_states(): void
+    public function test_landing_page_renders_curriculum_and_contact_states_without_posters_or_cases(): void
     {
         $this->seed();
 
@@ -22,13 +22,12 @@ class LandingPageTest extends TestCase
             ->component('Welcome')
             ->where('modules.0.title', 'Anatomi, Fisiologi, & Higienitas Reproduksi')
             ->where('modules.0.topics.0.title', 'Pengenalan Anatomi Organ Reproduksi Pria & Wanita')
-            ->where('posters.0.title', '4 Panduan Utama Higienitas Organ Kewanitaan')
-            ->where('cases.0.title', 'Dilema Relasi Kos-Kosan & Tekanan Tinggal Bersama')
+            ->missing('posters')
+            ->missing('cases')
             ->where('dataLoadError', false)
         );
 
         $props = $response->viewData('page')['props'];
-        $this->assertStringNotContainsString('*boundaries*', $props['cases'][0]['narrative']);
 
         $telHrefs = array_filter(array_column($props['hotlines'], 'tel_href'));
         $this->assertContains('tel:073621170', $telHrefs);
@@ -43,8 +42,6 @@ class LandingPageTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Welcome')
                 ->has('modules', 0)
-                ->has('posters', 0)
-                ->has('cases', 0)
                 ->has('hotlines', 0)
                 ->where('dataLoadError', false)
             );

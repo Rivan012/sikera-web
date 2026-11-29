@@ -121,7 +121,7 @@ class AdminUserCrudTest extends TestCase
             'initials' => 'NSE',
             'email' => 'editme_updated@unib.ac.id',
             'nim' => 'G1A999999',
-            'role' => 'dosen_pa',
+            'role' => 'admin',
             'usia' => 35,
             'gender' => 'P',
             'agama' => 'Islam',
@@ -144,7 +144,7 @@ class AdminUserCrudTest extends TestCase
             'name' => 'Nama Setelah Edit',
             'email' => 'editme_updated@unib.ac.id',
             'nim' => 'G1A999999',
-            'role' => 'dosen_pa',
+            'role' => 'admin',
             'prodi' => 'Ilmu Kesehatan',
             'points' => 250,
             'is_biodata_filled' => true,
@@ -153,6 +153,33 @@ class AdminUserCrudTest extends TestCase
         // Pastikan password lama tidak berubah jika dikosongkan
         $targetUser->refresh();
         $this->assertTrue(Hash::check('oldpassword', $targetUser->password));
+    }
+
+    public function test_dosen_pa_tidak_muncul_dan_tidak_dapat_ditetapkan_di_admin(): void
+    {
+        $legacyUser = User::factory()->create(['role' => 'dosen_pa']);
+        $this->actingAs($this->admin);
+
+        $response = $this->get(route('admin.users.index', ['role' => 'dosen_pa']))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('roleFilter', 'all')
+            ->missing('totalDosenUsers'));
+        $this->assertNotContains($legacyUser->id, array_column($response->viewData('page')['props']['users'], 'id'));
+
+        $this->post(route('admin.users.store'), [
+            'name' => 'Pengguna Dosen Uji',
+            'email' => 'new-staff@example.test',
+            'role' => 'dosen_pa',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ])->assertSessionHasErrors('role');
+
+        $this->put(route('admin.users.update', $this->mahasiswa), [
+            'name' => $this->mahasiswa->name,
+            'email' => $this->mahasiswa->email,
+            'role' => 'dosen_pa',
+        ])->assertSessionHasErrors('role');
+        $this->assertSame('mahasiswa', $this->mahasiswa->refresh()->role);
     }
 
     public function test_superadmin_dapat_mengubah_kata_sandi_pengguna(): void

@@ -11,6 +11,12 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
+    public const ACTIVE_ROLES = ['mahasiswa', 'admin'];
+
+    protected $attributes = [
+        'role' => 'mahasiswa',
+    ];
+
     protected $fillable = [
         'name',
         'initials',
@@ -58,9 +64,9 @@ class User extends Authenticatable
         return $this->role === 'mahasiswa';
     }
 
-    public function isDosen(): bool
+    public function hasActiveRole(): bool
     {
-        return $this->role === 'dosen_pa';
+        return in_array($this->role, self::ACTIVE_ROLES, true);
     }
 
     public function isAdmin(): bool

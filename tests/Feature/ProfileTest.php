@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
-use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -141,11 +140,9 @@ class ProfileTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $user->id, 'name' => $user->name, 'is_biodata_filled' => false]);
     }
 
-    #[TestWith(['admin'])]
-    #[TestWith(['dosen_pa'])]
-    public function test_staff_can_edit_identity_without_student_biodata(string $role): void
+    public function test_admin_can_edit_identity_without_student_biodata(): void
     {
-        $user = User::factory()->create(['role' => $role, 'fakultas' => 'MIPA', 'avatar' => 'https://example.test/avatar.jpg']);
+        $user = User::factory()->create(['role' => 'admin', 'fakultas' => 'MIPA', 'avatar' => 'https://example.test/avatar.jpg']);
 
         $this->withToken($user->createToken('test')->plainTextToken)
             ->putJson('/api/v1/auth/me', ['name' => 'Rina', 'email' => $user->email, 'avatar' => null])

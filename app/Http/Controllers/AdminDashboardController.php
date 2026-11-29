@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\EducationalModule;
 use App\Models\EvaluationResponse;
-use App\Models\ForumThread;
 use App\Models\PeriodLog;
 use App\Models\TestQuestion;
 use App\Models\User;
@@ -25,7 +24,6 @@ class AdminDashboardController extends Controller
         $totalMahasiswa = User::where('role', 'mahasiswa')->count();
         $pretestDone = User::where('role', 'mahasiswa')->where('pretest_completed', true)->count();
         $posttestDone = User::where('role', 'mahasiswa')->where('posttest_completed', true)->count();
-        $totalDosen = User::where('role', 'dosen_pa')->count();
 
         $participationRate = $totalMahasiswa > 0
             ? round(($pretestDone / $totalMahasiswa) * 100, 1)
@@ -90,7 +88,6 @@ class AdminDashboardController extends Controller
             'totalMahasiswa' => $totalMahasiswa,
             'pretestDone' => $pretestDone,
             'posttestDone' => $posttestDone,
-            'totalDosen' => $totalDosen,
             'participationRate' => $participationRate,
             'avgNGain' => $avgNGain,
             'nGainCategory' => $nGainCategory,
@@ -101,8 +98,6 @@ class AdminDashboardController extends Controller
             'recentEvaluations' => $recentEvaluations,
             'totalPretestQuestions' => TestQuestion::preTest()->count(),
             'totalPosttestQuestions' => TestQuestion::postTest()->count(),
-            'totalThreads' => ForumThread::count(),
-            'unansweredThreads' => ForumThread::where('is_answered_by_counselor', false)->count(),
             'totalPeriodLogs' => PeriodLog::count(),
             'totalDailyActivities' => UserDailyActivity::count(),
         ]);

@@ -33,7 +33,7 @@ class ModuleController extends Controller
                 ->where('is_completed', true)
                 ->count();
 
-            $hasPretest = $user->isAdmin() || $user->isDosen() || EvaluationResponse::where('user_id', $user->id)
+            $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
                 ->where('type', 'pre_test')
                 ->where(function ($q) use ($mod) {
                     $q->where('module_number', $mod->module_number)
@@ -81,7 +81,7 @@ class ModuleController extends Controller
         $user = $request->user();
         $module = EducationalModule::with(['topics' => fn ($q) => $q->orderBy('order_index')])->findOrFail($id);
 
-        $hasPretest = $user->isAdmin() || $user->isDosen() || EvaluationResponse::where('user_id', $user->id)
+        $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
             ->where('type', 'pre_test')
             ->where(function ($q) use ($module) {
                 $q->where('module_number', $module->module_number)
@@ -250,7 +250,7 @@ class ModuleController extends Controller
         $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
 
         // Cek Gating Pre-Test
-        $hasPretest = $user->isAdmin() || $user->isDosen() || EvaluationResponse::where('user_id', $user->id)
+        $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
             ->where('type', 'pre_test')
             ->where(function ($q) use ($module) {
                 $q->where('module_number', $module->module_number)

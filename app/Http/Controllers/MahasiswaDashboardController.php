@@ -3,11 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\BmiLog;
-use App\Models\CaseStudy;
 use App\Models\EducationalModule;
 use App\Models\EvaluationResponse;
-use App\Models\ForumThread;
-use App\Models\KesproFeed;
 use App\Models\ModuleProgress;
 use App\Models\PeriodLog;
 use App\Services\EvaluationEligibilityService;
@@ -53,18 +50,14 @@ class MahasiswaDashboardController extends Controller
             ];
         });
 
-        $posters = KesproFeed::latest()->take(3)->get();
         $latestPeriod = PeriodLog::where('user_id', $user->id)->latest()->first();
         $latestBmi = BmiLog::where('user_id', $user->id)->latest()->first();
-        $recentThreads = ForumThread::withCount('replies')->latest()->take(3)->get();
-        $caseStudies = CaseStudy::latest()->take(2)->get();
 
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
         $avgPreScore = $eligibility->calculateAggregatePretestScore($user);
 
         return Inertia::render('Mahasiswa/Dashboard', [
             'modules' => $moduleItems,
-            'posters' => $posters,
             'latestPeriod' => $latestPeriod ? [
                 'start_date' => $latestPeriod->start_date->format('d M Y'),
                 'cycle_length' => $latestPeriod->cycle_length,
@@ -76,8 +69,6 @@ class MahasiswaDashboardController extends Controller
                 'category' => $latestBmi->category,
                 'advice' => $latestBmi->advice,
             ] : null,
-            'recentThreads' => $recentThreads,
-            'caseStudies' => $caseStudies,
             'avgPreScore' => $avgPreScore,
             'posttestGate' => $posttestGate,
         ]);

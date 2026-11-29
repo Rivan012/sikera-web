@@ -10,7 +10,6 @@ use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CaseStudyController;
-use App\Http\Controllers\DosenDashboardController;
 use App\Http\Controllers\EducationalModuleController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\ForumController;
@@ -37,7 +36,7 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 Route::post('/force-logout', [AuthController::class, 'forceLogout'])->name('force.logout');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::get('/profil', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profil', [ProfileController::class, 'update'])->name('profile.update');
 
@@ -50,8 +49,6 @@ Route::middleware('auth')->group(function () {
             }
 
             return redirect()->route('mahasiswa.dashboard');
-        } elseif ($user->isDosen()) {
-            return redirect()->route('dosen.dashboard');
         }
 
         return redirect()->route('admin.dashboard');
@@ -109,9 +106,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/myth-fact', [GamificationController::class, 'submitMythFact'])->name('gamification.myth_fact.submit');
     Route::get('/diary', [GamificationController::class, 'diary'])->name('gamification.diary');
     Route::post('/diary', [GamificationController::class, 'storeDiary'])->name('gamification.diary.store');
-
-    // 2. Alur Dosen PA
-    Route::get('/dosen/dashboard', [DosenDashboardController::class, 'index'])->name('dosen.dashboard');
 
     // 3. Alur Super Admin / Pengelola
     Route::get('/admin/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');

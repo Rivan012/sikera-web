@@ -1,6 +1,6 @@
 import type { PageProps as InertiaPageProps } from '@inertiajs/core';
 
-export type UserRole = 'mahasiswa' | 'dosen_pa' | 'admin';
+export type UserRole = 'mahasiswa' | 'admin';
 
 export interface AuthUser {
     id: number;

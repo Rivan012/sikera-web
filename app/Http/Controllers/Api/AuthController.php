@@ -148,6 +148,8 @@ class AuthController extends Controller
             'password' => Hash::make(Str::random(64)),
         ]);
 
+        abort_unless($user->hasActiveRole(), 403, 'Akun ini sudah tidak aktif.');
+
         if ($user->google_id === null) {
             User::whereKey($user->id)->whereNull('google_id')->update([
                 'google_id' => $identity->id,
@@ -233,6 +235,8 @@ class AuthController extends Controller
 
     private function loginResponse(User $user): JsonResponse
     {
+        abort_unless($user->hasActiveRole(), 403, 'Akun ini sudah tidak aktif.');
+
         $token = $user->createToken('flutter-mobile-app')->plainTextToken;
 
         return response()->json([

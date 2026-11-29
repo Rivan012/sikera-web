@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CaseStudy;
 use App\Models\EducationalModule;
 use App\Models\EmergencyHotline;
-use App\Models\KesproFeed;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -15,8 +13,6 @@ class LandingController extends Controller
     public function __invoke(): Response
     {
         $modules = [];
-        $posters = [];
-        $cases = [];
         $hotlines = [];
         $totalTopicsCount = 0;
         $dataLoadError = false;
@@ -49,44 +45,6 @@ class LandingController extends Controller
                     'description' => $this->sanitizeCopy($module->description),
                     'duration' => $this->sanitizeCopy($module->estimated_time ?? '15 Menit'),
                     'topics' => $topicItems,
-                ];
-            }
-
-            $posterModels = KesproFeed::query()
-                ->select(['id', 'title', 'category', 'image_path', 'caption', 'share_text'])
-                ->orderBy('id')
-                ->take(4)
-                ->get();
-
-            foreach ($posterModels as $poster) {
-                $relativePath = is_string($poster->image_path) ? ltrim($poster->image_path, '/') : '';
-                $hasRealImage = $relativePath !== '' && is_file(public_path($relativePath));
-
-                $posters[] = [
-                    'id' => $poster->id,
-                    'title' => $this->sanitizeCopy($poster->title),
-                    'category' => $this->sanitizeCopy($poster->category),
-                    'caption' => $this->sanitizeCopy($poster->caption),
-                    'share_url' => 'https://wa.me/?text='.rawurlencode($this->sanitizeCopy($poster->share_text).' '.route('posters.index')),
-                    'image_url' => $hasRealImage ? asset($relativePath) : null,
-                ];
-            }
-
-            $caseModels = CaseStudy::query()
-                ->select(['id', 'title', 'category', 'narrative', 'legal_analysis', 'medical_analysis', 'solution_tips'])
-                ->orderBy('id')
-                ->take(3)
-                ->get();
-
-            foreach ($caseModels as $case) {
-                $cases[] = [
-                    'id' => $case->id,
-                    'title' => $this->sanitizeCopy($case->title),
-                    'category' => $this->sanitizeCopy($case->category),
-                    'narrative' => $this->sanitizeCopy($case->narrative),
-                    'legal_analysis' => $this->sanitizeCopy($case->legal_analysis),
-                    'medical_analysis' => $this->sanitizeCopy($case->medical_analysis),
-                    'solution_tips' => $this->sanitizeCopy($case->solution_tips),
                 ];
             }
 
@@ -168,8 +126,6 @@ class LandingController extends Controller
         return Inertia::render('Welcome', [
             'modules' => $modules,
             'totalTopicsCount' => $totalTopicsCount,
-            'posters' => $posters,
-            'cases' => $cases,
             'hotlines' => $hotlines,
             'bloodSpectrum' => $bloodSpectrum,
             'figoVolumes' => $figoVolumes,

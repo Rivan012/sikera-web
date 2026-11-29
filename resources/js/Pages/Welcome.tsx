@@ -1,7 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTheme } from '@/contexts/theme-context';
-import { BookOpenIcon, CheckIcon, ClockIcon, MoonIcon, ShareIcon, SunIcon } from '@/icons';
+import { BookOpenIcon, CheckIcon, ClockIcon, MoonIcon, SunIcon } from '@/icons';
 import type { SharedProps } from '@/types/sikera';
 import { cn } from '@/utils';
 
@@ -20,25 +20,6 @@ interface WelcomeModule {
     description: string;
     duration: string;
     topics: WelcomeTopic[];
-}
-
-interface WelcomePoster {
-    id: number;
-    title: string;
-    category: string;
-    caption: string;
-    share_url: string;
-    image_url: string | null;
-}
-
-interface WelcomeCase {
-    id: number;
-    title: string;
-    category: string;
-    narrative: string;
-    legal_analysis: string;
-    medical_analysis: string;
-    solution_tips: string;
 }
 
 interface WelcomeHotline {
@@ -70,8 +51,6 @@ interface FigoRow {
 interface WelcomeProps {
     modules: WelcomeModule[];
     totalTopicsCount: number;
-    posters: WelcomePoster[];
-    cases: WelcomeCase[];
     hotlines: WelcomeHotline[];
     bloodSpectrum: BloodSwatch[];
     figoVolumes: FigoRow[];
@@ -81,8 +60,6 @@ interface WelcomeProps {
 export default function Welcome({
     modules,
     totalTopicsCount,
-    posters,
-    cases,
     hotlines,
     bloodSpectrum,
     figoVolumes,
@@ -507,79 +484,6 @@ export default function Welcome({
                             </div>
                         </div>
                     </section>
-
-                    {(cases.length > 0 || posters.length > 0) && (
-                        <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-                            <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-                                {cases.length > 0 && (
-                                    <div className="lg:col-span-7">
-                                        <span className="text-xs font-bold tracking-wider text-clay-600 uppercase dark:text-clay-300">
-                                            Bedah Kasus Kampus &amp; Indekos
-                                        </span>
-                                        <h2 className="mt-1 font-editorial text-2xl font-bold sm:text-3xl">
-                                            Tinjauan Medis &amp; Perlindungan UU TPKS
-                                        </h2>
-                                        <div className="mt-6 flex flex-col gap-4">
-                                            {cases.map((item) => (
-                                                <article
-                                                    key={item.id}
-                                                    className="rounded-xl border border-rule bg-white p-5 dark:border-night-rule dark:bg-night-surface"
-                                                >
-                                                    <span className="rounded-lg bg-clay-50 px-2.5 py-1 text-xs font-semibold text-clay-800 dark:bg-clay-950 dark:text-clay-200">
-                                                        {item.category}
-                                                    </span>
-                                                    <h3 className="mt-2.5 text-base font-bold">{item.title}</h3>
-                                                    <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-ink-body dark:text-night-body">
-                                                        {item.narrative}
-                                                    </p>
-                                                </article>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {posters.length > 0 && (
-                                    <div className="lg:col-span-5">
-                                        <span className="text-xs font-bold tracking-wider text-pine-700 uppercase dark:text-pine-300">
-                                            Projek Visual Kaspro
-                                        </span>
-                                        <h2 className="mt-1 font-editorial text-2xl font-bold sm:text-3xl">
-                                            Lembar Edukasi Siap Bagikan
-                                        </h2>
-                                        <div className="mt-6 flex flex-col gap-4">
-                                            {posters.map((poster) => (
-                                                <article
-                                                    key={poster.id}
-                                                    className="rounded-xl border border-rule bg-white p-5 dark:border-night-rule dark:bg-night-surface"
-                                                >
-                                                    <div className="flex items-start justify-between gap-3">
-                                                        <div>
-                                                            <span className="text-xs font-semibold text-pine-700 dark:text-pine-300">
-                                                                {poster.category}
-                                                            </span>
-                                                            <h3 className="mt-0.5 text-base font-bold">{poster.title}</h3>
-                                                        </div>
-                                                        <a
-                                                            href={poster.share_url}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            aria-label={`Bagikan poster ${poster.title} ke WhatsApp`}
-                                                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-control-border text-ink hover:bg-parchment focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 dark:border-night-control dark:text-night-ink dark:hover:bg-night-raised"
-                                                        >
-                                                            <ShareIcon />
-                                                        </a>
-                                                    </div>
-                                                    <p className="mt-2 text-xs leading-relaxed text-ink-body dark:text-night-body">
-                                                        {poster.caption}
-                                                    </p>
-                                                </article>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </section>
-                    )}
 
                     <section id="rujukan" className="border-t border-rule bg-parchment py-12 sm:py-16 dark:border-night-rule dark:bg-night-surface/60">
                         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

@@ -60,6 +60,10 @@ class GoogleController extends Controller
                 ->first();
         }
 
+        if ($user && ! $user->hasActiveRole()) {
+            return redirect()->route('login')->withErrors(['email' => 'Akun ini sudah tidak aktif.']);
+        }
+
         // Jika belum ada, buat akun baru
         if (! $user) {
             $user = User::create([

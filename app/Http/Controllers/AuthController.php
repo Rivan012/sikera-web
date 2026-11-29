@@ -14,19 +14,17 @@ class AuthController extends Controller
 {
     public function showLogin()
     {
-        if (Auth::check()) {
-            $user = Auth::user();
+        $user = Auth::user();
+        if ($user?->hasActiveRole()) {
             if ($user->isMahasiswa()) {
                 if (! $user->is_biodata_filled) {
                     return redirect()->route('biodata.show');
                 }
 
                 return redirect()->route('mahasiswa.dashboard');
-            } elseif ($user->isDosen()) {
-                return redirect()->route('dosen.dashboard');
-            } else {
-                return redirect()->route('admin.dashboard');
             }
+
+            return redirect()->route('admin.dashboard');
         }
 
         return Inertia::render('Auth/Login');
@@ -39,7 +37,7 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (Auth::attempt([...$credentials, 'role' => User::ACTIVE_ROLES], $request->boolean('remember'))) {
             $request->session()->regenerate();
             $user = Auth::user();
 
@@ -49,11 +47,9 @@ class AuthController extends Controller
                 }
 
                 return redirect()->route('mahasiswa.dashboard');
-            } elseif ($user->isDosen()) {
-                return redirect()->route('dosen.dashboard');
-            } else {
-                return redirect()->route('admin.dashboard');
             }
+
+            return redirect()->route('admin.dashboard');
         }
 
         return back()->withErrors([
@@ -63,7 +59,7 @@ class AuthController extends Controller
 
     public function showRegister()
     {
-        if (Auth::check()) {
+        if (Auth::user()?->hasActiveRole()) {
             return redirect()->route('dashboard');
         }
 

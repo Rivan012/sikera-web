@@ -25,7 +25,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $user ? [
+                'user' => $user?->hasActiveRole() ? [
                     'id' => $user->id,
                     'name' => $user->name,
                     'initials' => $user->initials,

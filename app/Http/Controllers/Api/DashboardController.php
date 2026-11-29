@@ -39,7 +39,7 @@ class DashboardController extends Controller
                         ->where('is_completed', true)
                         ->count();
 
-                $hasPretest = $user->isAdmin() || $user->isDosen() || EvaluationResponse::where('user_id', $user->id)
+                $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
                     ->where('type', 'pre_test')
                     ->where(function ($q) use ($mod) {
                         $q->where('module_number', $mod->module_number)

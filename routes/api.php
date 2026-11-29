@@ -47,7 +47,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/modules/{id}/banner.svg', [ModuleController::class, 'getBanner']);
 
     // 4. Endpoint Terproteksi (Bearer Token Sanctum)
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'can:use-active-account'])->group(function () {
 
         // 4.1 Auth & Profil
         Route::prefix('auth')->group(function () {

@@ -22,10 +22,11 @@ class AdminUserController extends Controller
     {
         $this->authorizeAdmin();
 
-        $roleFilter = $request->query('role', 'all');
+        $requestedRole = $request->query('role');
+        $roleFilter = in_array($requestedRole, User::ACTIVE_ROLES, true) ? $requestedRole : 'all';
         $searchQuery = $request->query('q');
 
-        $usersQuery = User::query();
+        $usersQuery = User::whereIn('role', User::ACTIVE_ROLES);
 
         if ($roleFilter && $roleFilter !== 'all') {
             $usersQuery->where('role', $roleFilter);
@@ -42,9 +43,8 @@ class AdminUserController extends Controller
 
         $users = $usersQuery->latest()->get();
 
-        $totalAllUsers = User::count();
+        $totalAllUsers = User::whereIn('role', User::ACTIVE_ROLES)->count();
         $totalMhsUsers = User::where('role', 'mahasiswa')->count();
-        $totalDosenUsers = User::where('role', 'dosen_pa')->count();
         $totalAdminUsers = User::where('role', 'admin')->count();
 
         return Inertia::render('Admin/Users/Index', compact(
@@ -53,7 +53,6 @@ class AdminUserController extends Controller
             'searchQuery',
             'totalAllUsers',
             'totalMhsUsers',
-            'totalDosenUsers',
             'totalAdminUsers'
         ));
     }
@@ -67,7 +66,7 @@ class AdminUserController extends Controller
             'initials' => 'nullable|string|max:50',
             'email' => 'required|string|email|max:255|unique:users,email',
             'nim' => 'nullable|string|max:50|unique:users,nim',
-            'role' => 'required|in:mahasiswa,dosen_pa,admin',
+            'role' => ['required', Rule::in(User::ACTIVE_ROLES)],
             'usia' => 'nullable|integer|min:10|max:100',
             'gender' => 'nullable|in:L,P',
             'agama' => 'nullable|string|max:100',
@@ -117,7 +116,7 @@ class AdminUserController extends Controller
             'initials' => 'nullable|string|max:50',
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'nim' => ['nullable', 'string', 'max:50', Rule::unique('users')->ignore($user->id)],
-            'role' => 'required|in:mahasiswa,dosen_pa,admin',
+            'role' => ['required', Rule::in(User::ACTIVE_ROLES)],
             'usia' => 'nullable|integer|min:10|max:100',
             'gender' => 'nullable|in:L,P',
             'agama' => 'nullable|string|max:100',

@@ -81,7 +81,6 @@ class EvaluationEligibilityService
             : 0;
 
         $isUnlocked = $user->isAdmin()
-            || $user->isDosen()
             || ($allCompleted && $availableAt !== null && $now->greaterThanOrEqualTo($availableAt));
 
         $state = 'locked_incomplete';

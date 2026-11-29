@@ -30,7 +30,7 @@ export default function Login() {
                     <p className="text-xs font-semibold text-teal-700 dark:text-teal-300">Portal Pembelajaran &amp; Evaluasi</p>
                     <CardTitle className="text-xl sm:text-2xl">Masuk ke Akun SIKERA</CardTitle>
                     <CardDescription>
-                        Gunakan email yang terdaftar sebagai mahasiswa responden, dosen pembimbing akademik, atau pengelola riset.
+                        Gunakan email yang terdaftar sebagai mahasiswa responden atau pengelola riset.
                     </CardDescription>
                 </CardHeader>
 

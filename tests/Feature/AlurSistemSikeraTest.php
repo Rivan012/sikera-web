@@ -46,19 +46,58 @@ class AlurSistemSikeraTest extends TestCase
 
         $this->post('/force-logout');
 
-        $dosenResponse = $this->post('/login', [
-            'email' => 'dosen@unib.ac.id',
-            'password' => 'password',
-        ]);
-        $dosenResponse->assertRedirect(route('dosen.dashboard'));
-
-        $this->post('/force-logout');
-
         $adminResponse = $this->post('/login', [
             'email' => 'admin@sikera.id',
             'password' => 'password',
         ]);
         $adminResponse->assertRedirect(route('admin.dashboard'));
+    }
+
+    public function test_akun_dosen_pa_lama_tidak_dapat_masuk_atau_memakai_sesi_lama(): void
+    {
+        $user = User::factory()->create(['role' => 'dosen_pa']);
+
+        $this->from('/login')->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect('/login')->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->actingAs($user)->get('/dashboard')->assertForbidden();
+        $this->get('/dosen/dashboard')->assertNotFound();
+
+        $this->get('/')->assertInertia(fn (Assert $page) => $page->where('auth.user', null));
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'role' => 'dosen_pa']);
+    }
+
+    public function test_akun_dosen_pa_lama_tidak_dapat_memperoleh_atau_memakai_token_api(): void
+    {
+        $user = User::factory()->create(['role' => 'dosen_pa']);
+        $token = $user->createToken('legacy')->plainTextToken;
+
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertForbidden()->assertJsonMissingPath('data.token');
+
+        $this->withToken($token)->getJson('/api/v1/auth/me')->assertForbidden();
+    }
+
+    public function test_dashboard_web_menyembunyikan_poster_kasus_dan_forum(): void
+    {
+        $student = User::where('email', 'sample1@unib.ac.id')->firstOrFail();
+        $admin = User::where('email', 'admin@sikera.id')->firstOrFail();
+
+        $this->actingAs($student)->get(route('mahasiswa.dashboard'))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Mahasiswa/Dashboard')
+            ->has('modules')
+            ->missing('posters')
+            ->missing('caseStudies')
+            ->missing('recentThreads'));
+
+        $this->actingAs($admin)->get(route('admin.dashboard'))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Dashboard')
+            ->missing('totalDosen')
+            ->missing('totalThreads')
+            ->missing('unansweredThreads'));
     }
 
     #[TestWith(['UINFAS - Fakultas Tarbiyah dan Tadris'])]

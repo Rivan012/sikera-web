@@ -20,7 +20,7 @@ class EducationalModuleController extends Controller
 {
     private function hasCompletedPretest(User $user, EducationalModule $module): bool
     {
-        if ($user->isAdmin() || $user->isDosen()) {
+        if ($user->isAdmin()) {
             return true;
         }
 

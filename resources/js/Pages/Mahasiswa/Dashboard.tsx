@@ -11,10 +11,8 @@ import {
     CheckIcon,
     ClipboardCheckIcon,
     ClockIcon,
-    FileTextIcon,
     HeartPulseIcon,
     LockIcon,
-    MessageSquareIcon,
     SparklesIcon,
 } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
@@ -31,31 +29,8 @@ interface DashboardModule {
     has_pretest: boolean;
 }
 
-interface DashboardPoster {
-    id: number;
-    title: string;
-    category: string;
-    caption: string;
-}
-
-interface DashboardThread {
-    id: number;
-    title: string;
-    topic: string;
-    replies_count: number;
-    is_answered_by_counselor: boolean;
-}
-
-interface DashboardCase {
-    id: number;
-    title: string;
-    category: string;
-    narrative: string;
-}
-
 interface MahasiswaDashboardProps {
     modules: DashboardModule[];
-    posters: DashboardPoster[];
     latestPeriod: {
         start_date: string;
         cycle_length: number;
@@ -67,19 +42,14 @@ interface MahasiswaDashboardProps {
         category: string;
         advice: string;
     } | null;
-    recentThreads: DashboardThread[];
-    caseStudies: DashboardCase[];
     avgPreScore: number;
     posttestGate: PosttestGate;
 }
 
 export default function Dashboard({
     modules,
-    posters,
     latestPeriod,
     latestBmi,
-    recentThreads,
-    caseStudies,
     avgPreScore,
     posttestGate,
 }: MahasiswaDashboardProps) {
@@ -304,8 +274,8 @@ export default function Dashboard({
                     )}
                 </section>
 
-                <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                    <Card className="lg:col-span-5">
+                <section>
+                    <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2 text-base">
                                 <HeartPulseIcon className="size-5 text-rose-700 dark:text-rose-300" />
@@ -351,83 +321,7 @@ export default function Dashboard({
                             </div>
                         </CardContent>
                     </Card>
-
-                    <Card className="lg:col-span-7">
-                        <CardHeader>
-                            <div className="flex items-center justify-between gap-2">
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <MessageSquareIcon className="size-5 text-teal-700 dark:text-teal-300" />
-                                    Diskusi Anonim &amp; Studi Kasus
-                                </CardTitle>
-                                <Link href="/forum" className="text-xs font-semibold text-teal-700 hover:underline dark:text-teal-300">
-                                    Ke Forum
-                                </Link>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div className="flex flex-col gap-2.5">
-                                <p className="text-xs font-bold tracking-wider text-slate-600 uppercase dark:text-slate-300">Pertanyaan Terbaru</p>
-                                {recentThreads.length === 0 ? (
-                                    <p className="text-xs text-slate-600 dark:text-slate-300">Belum ada diskusi di forum.</p>
-                                ) : (
-                                    recentThreads.map((thread) => (
-                                        <Link
-                                            key={thread.id}
-                                            href={`/forum/${thread.id}`}
-                                            className="rounded-lg border border-slate-200 p-3 hover:border-teal-700 dark:border-slate-700 dark:hover:border-teal-400"
-                                        >
-                                            <p className="line-clamp-1 text-sm font-semibold text-slate-900 dark:text-white">{thread.title}</p>
-                                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                                                {thread.topic} &middot; {thread.replies_count} balasan
-                                            </p>
-                                        </Link>
-                                    ))
-                                )}
-                            </div>
-
-                            <div className="flex flex-col gap-2.5">
-                                <p className="text-xs font-bold tracking-wider text-slate-600 uppercase dark:text-slate-300">Studi Kasus Nyata</p>
-                                {caseStudies.length === 0 ? (
-                                    <p className="text-xs text-slate-600 dark:text-slate-300">Belum ada studi kasus.</p>
-                                ) : (
-                                    caseStudies.map((cs) => (
-                                        <Link
-                                            key={cs.id}
-                                            href={`/cases/${cs.id}`}
-                                            className="rounded-lg border border-slate-200 p-3 hover:border-teal-700 dark:border-slate-700 dark:hover:border-teal-400"
-                                        >
-                                            <p className="line-clamp-1 text-sm font-semibold text-slate-900 dark:text-white">{cs.title}</p>
-                                            <p className="mt-1 inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-300">
-                                                <FileTextIcon className="size-3.5" />
-                                                {cs.category}
-                                            </p>
-                                        </Link>
-                                    ))
-                                )}
-                            </div>
-                        </CardContent>
-                    </Card>
                 </section>
-
-                {posters.length > 0 && (
-                    <section>
-                        <div className="mb-3 flex items-center justify-between">
-                            <h2 className="text-base font-bold text-slate-900 dark:text-white">Poster Edukasi Kaspro Pilihan</h2>
-                            <Link href="/posters" className="text-xs font-semibold text-teal-700 hover:underline dark:text-teal-300">
-                                Galeri Poster
-                            </Link>
-                        </div>
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                            {posters.map((poster) => (
-                                <Card key={poster.id} size="sm">
-                                    <Badge color="info" size="sm">{poster.category}</Badge>
-                                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">{poster.title}</h3>
-                                    <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-300">{poster.caption}</p>
-                                </Card>
-                            ))}
-                        </div>
-                    </section>
-                )}
             </div>
         </AppLayout>
     );

@@ -73,6 +73,31 @@ class GoogleLoginTest extends TestCase
         $this->assertDatabaseEmpty('personal_access_tokens');
     }
 
+    public function test_mobile_google_login_does_not_link_an_inactive_account(): void
+    {
+        $user = User::factory()->create(['email' => 'student@campus.test', 'role' => 'dosen_pa']);
+
+        $this->postJson('/api/v1/auth/login', ['id_token' => $this->mockMobileIdentity()])
+            ->assertForbidden()->assertJsonMissingPath('data.token');
+        $this->assertNull($user->fresh()->google_id);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_web_google_login_does_not_link_an_inactive_account(): void
+    {
+        $user = User::factory()->create(['role' => 'dosen_pa']);
+        Socialite::fake('google', SocialiteUser::fake([
+            'id' => 'google-inactive',
+            'email' => $user->email,
+            'name' => $user->name,
+        ]));
+
+        $this->get(route('google.callback'))
+            ->assertRedirect(route('login'))->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertNull($user->fresh()->google_id);
+    }
+
     public function test_mobile_login_rejects_invalid_google_credentials(): void
     {
         $this->postJson('/api/v1/auth/login', ['id_token' => 'access-token'])->assertUnprocessable();

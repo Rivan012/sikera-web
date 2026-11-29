@@ -40,7 +40,6 @@ interface AdminDashboardProps {
     totalMahasiswa: number;
     pretestDone: number;
     posttestDone: number;
-    totalDosen: number;
     participationRate: number;
     avgNGain: number;
     nGainCategory: string;
@@ -51,8 +50,6 @@ interface AdminDashboardProps {
     recentEvaluations: RecentEvalRow[];
     totalPretestQuestions: number;
     totalPosttestQuestions: number;
-    totalThreads: number;
-    unansweredThreads: number;
     totalPeriodLogs: number;
     totalDailyActivities: number;
 }
@@ -61,7 +58,6 @@ export default function Dashboard({
     totalMahasiswa,
     pretestDone,
     posttestDone,
-    totalDosen,
     participationRate,
     avgNGain,
     nGainCategory,
@@ -72,8 +68,6 @@ export default function Dashboard({
     recentEvaluations,
     totalPretestQuestions,
     totalPosttestQuestions,
-    totalThreads,
-    unansweredThreads,
 }: AdminDashboardProps) {
     const { theme } = useTheme();
     const isDark = theme === 'dark';
@@ -156,13 +150,11 @@ export default function Dashboard({
                         </CardContent>
                     </Card>
 
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:col-span-7">
+                    <div className="grid grid-cols-2 gap-4 lg:col-span-7">
                         {[
                             { label: 'Mahasiswa Responden', value: totalMahasiswa, sub: `${participationRate}% partisipasi` },
                             { label: 'Pre-Test Dikerjakan', value: pretestDone, sub: `${totalPretestQuestions} soal modul` },
                             { label: 'Post-Test Tuntas', value: posttestDone, sub: `${totalPosttestQuestions} soal umum` },
-                            { label: 'Dosen PA Terdaftar', value: totalDosen, sub: 'Konselor akademik' },
-                            { label: 'Diskusi Forum', value: totalThreads, sub: `${unansweredThreads} belum dijawab` },
                             { label: 'Sebaran Fakultas', value: fakultasStats.length, sub: 'Afiliasi aktif' },
                         ].map((card) => (
                             <Card key={card.label} size="sm" className="justify-between">

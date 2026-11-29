@@ -19,13 +19,10 @@ import {
     ClipboardCheckIcon,
     ClipboardListIcon,
     FileTextIcon,
-    GraduationCapIcon,
     GridIcon,
     HeartPulseIcon,
-    ImageIcon,
     LogOutIcon,
     MenuTwoIcon,
-    MessageSquareIcon,
     MoonIcon,
     SparklesIcon,
     SunIcon,
@@ -54,7 +51,6 @@ interface NavGroup {
 
 const ROLE_LABEL: Record<AuthUser['role'], string> = {
     admin: 'Pengelola Riset',
-    dosen_pa: 'Dosen Pembimbing Akademik',
     mahasiswa: 'Mahasiswa Responden',
 };
 
@@ -89,15 +85,6 @@ function buildNavigation(user: AuthUser, gate: PosttestGate | null): NavGroup[] 
                 { key: 'admin-posttest', label: 'Kelola Post-Test', href: '/admin/posttest-questions', icon: <ClipboardCheckIcon />, match: ['/admin/posttest-questions'] },
                 { key: 'admin-evaluations', label: 'Jawaban Evaluasi', href: '/admin/evaluations', icon: <FileTextIcon />, match: ['/admin/evaluations'] },
                 { key: 'admin-sheets', label: 'Lembar Data', href: '/admin/sheets', icon: <TableIcon />, match: ['/admin/sheets'] },
-                { key: 'admin-posters', label: 'Unggah Poster', href: '/admin/posters', icon: <ImageIcon />, match: ['/admin/posters'] },
-            ],
-        });
-    } else if (user.role === 'dosen_pa') {
-        groups.push({
-            key: 'dosen',
-            label: 'Ruang Kerja',
-            items: [
-                { key: 'dosen-dashboard', label: 'Dashboard Dosen PA', href: '/dosen/dashboard', icon: <GraduationCapIcon />, match: ['/dosen'] },
             ],
         });
     } else {
@@ -120,7 +107,6 @@ function buildNavigation(user: AuthUser, gate: PosttestGate | null): NavGroup[] 
 
     const education: NavItem[] = [
         { key: 'modules', label: 'Modul Edukasi', href: '/modules', icon: <BookOpenIcon />, match: ['/modules'] },
-        { key: 'posters', label: 'Visual Poster Kaspro', href: '/posters', icon: <ImageIcon />, match: ['/posters'] },
     ];
 
     if (user.role === 'mahasiswa') {
@@ -132,11 +118,6 @@ function buildNavigation(user: AuthUser, gate: PosttestGate | null): NavGroup[] 
             match: ['/selfcare'],
         });
     }
-
-    education.push(
-        { key: 'cases', label: 'Studi Kasus Kampus', href: '/cases', icon: <FileTextIcon />, match: ['/cases'] },
-        { key: 'forum', label: 'Forum Konsultasi', href: '/forum', icon: <MessageSquareIcon />, match: ['/forum'] },
-    );
 
     groups.push({ key: 'education', label: 'Edukasi & Layanan', items: education });
 
