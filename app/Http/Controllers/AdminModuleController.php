@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -88,7 +89,7 @@ class AdminModuleController extends Controller
             colorTheme: $request->input('banner_theme', 'teal')
         );
 
-        $pdfData = $pdfService->store($request->file('pdf_file'));
+        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
 
         try {
             $module = DB::transaction(function () use ($validated, $bannerPath, $pdfData): EducationalModule {
@@ -107,22 +108,20 @@ class AdminModuleController extends Controller
                     'title' => $validated['topic_title'],
                     'youtube_video_id' => $validated['youtube_video_id'] ?? null,
                     'content_html' => null,
-                    'pdf_path' => $pdfData['pdf_path'],
-                    'pdf_original_name' => $pdfData['pdf_original_name'],
-                    'pdf_size' => $pdfData['pdf_size'],
+                    ...$pdfData,
                     'order_index' => 1,
                 ]);
 
                 return $module;
             });
         } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path']);
+            $pdfService->delete($pdfData['pdf_path'] ?? null);
 
             throw $e;
         }
 
         return redirect()->route('admin.modules.index')
-            ->with('success', 'Modul #'.$module->module_number.' ("'.$module->title.'") dan PDF subbab pertama berhasil dipublikasikan.');
+            ->with('success', 'Modul #'.$module->module_number.' ("'.$module->title.'") dan materi subbab pertama berhasil dipublikasikan.');
     }
 
     public function updateBanner(Request $request, int $id, ModuleBannerService $bannerService): RedirectResponse
@@ -179,8 +178,8 @@ class AdminModuleController extends Controller
         $module = EducationalModule::findOrFail($moduleId);
         $validated = $request->validated();
 
-        $pdfData = $pdfService->store($request->file('pdf_file'));
         $orderIndex = ((int) $module->topics()->max('order_index')) + 1;
+        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
 
         try {
             ModuleTopic::create([
@@ -189,19 +188,17 @@ class AdminModuleController extends Controller
                 'title' => $validated['title'],
                 'youtube_video_id' => $validated['youtube_video_id'] ?? null,
                 'content_html' => null,
-                'pdf_path' => $pdfData['pdf_path'],
-                'pdf_original_name' => $pdfData['pdf_original_name'],
-                'pdf_size' => $pdfData['pdf_size'],
+                ...$pdfData,
                 'order_index' => $orderIndex,
             ]);
         } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path']);
+            $pdfService->delete($pdfData['pdf_path'] ?? null);
 
             throw $e;
         }
 
         return redirect()->route('admin.modules.index')
-            ->with('success', 'Subbab '.$validated['topic_code'].' (PDF flipbook) berhasil ditambahkan ke Modul '.$module->module_number.'.');
+            ->with('success', 'Subbab '.$validated['topic_code'].' berhasil ditambahkan ke Modul '.$module->module_number.'.');
     }
 
     public function updateTopic(
@@ -209,36 +206,49 @@ class AdminModuleController extends Controller
         int $id,
         ModuleTopicPdfService $pdfService
     ): RedirectResponse {
-        $topic = ModuleTopic::findOrFail($id);
         $validated = $request->validated();
-
-        $attributes = [
-            'topic_code' => $validated['topic_code'],
-            'title' => $validated['title'],
-            'youtube_video_id' => $validated['youtube_video_id'] ?? null,
-        ];
-
-        $newPdfPath = null;
-        if ($request->hasFile('pdf_file')) {
-            $pdfData = $pdfService->store($request->file('pdf_file'), $topic->pdf_path);
-            $newPdfPath = $pdfData['pdf_path'];
-            $attributes = array_merge($attributes, $pdfData);
-        }
+        $type = $validated['material_type'] ?? null;
+        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
 
         try {
-            $topic->update($attributes);
+            [$topic, $replacedPdfPath] = DB::transaction(function () use ($id, $validated, $type, $pdfData): array {
+                $topic = ModuleTopic::lockForUpdate()->findOrFail($id);
+                $oldPdfPath = $topic->pdf_path;
+                $attributes = [
+                    'topic_code' => $validated['topic_code'],
+                    'title' => $validated['title'],
+                    ...$pdfData,
+                ];
+
+                if ($type === 'video') {
+                    $attributes['youtube_video_id'] = $validated['youtube_video_id'];
+                    $attributes['pdf_path'] = null;
+                    $attributes['pdf_original_name'] = null;
+                    $attributes['pdf_size'] = null;
+                } elseif ($type === 'pdf' && ! $topic->hasPdf() && filled($topic->youtube_video_id)) {
+                    if ($pdfData === []) {
+                        throw ValidationException::withMessages(['pdf_file' => 'Unggah PDF untuk menggantikan video YouTube.']);
+                    }
+
+                    $attributes['youtube_video_id'] = null;
+                } elseif ($type === null) {
+                    $attributes['youtube_video_id'] = $validated['youtube_video_id'] ?? null;
+                }
+
+                $topic->update($attributes);
+
+                return [$topic, $oldPdfPath !== $topic->pdf_path ? $oldPdfPath : null];
+            });
         } catch (Throwable $e) {
-            if ($newPdfPath !== null) {
-                $pdfService->delete($newPdfPath);
-            }
+            $pdfService->delete($pdfData['pdf_path'] ?? null);
 
             throw $e;
         }
 
-        $suffix = $newPdfPath !== null ? ' beserta berkas PDF flipbook baru' : '';
+        $pdfService->delete($replacedPdfPath);
 
         return redirect()->route('admin.modules.index')
-            ->with('success', 'Subbab '.$topic->topic_code.' ("'.$topic->title.'")'.$suffix.' berhasil diperbarui.');
+            ->with('success', 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil diperbarui.');
     }
 
     public function destroy(int $id, ModuleTopicPdfService $pdfService): RedirectResponse

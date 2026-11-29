@@ -116,10 +116,12 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                                                     <Badge color="info" size="sm">
                                                         Flipbook PDF {topic.pdf_size_label ? `(${topic.pdf_size_label})` : ''}
                                                     </Badge>
-                                                ) : (
+                                                ) : !topic.has_video && (
                                                     <Badge color="gray" size="sm">Teks Materi</Badge>
                                                 )}
-                                                {topic.has_video && <Badge color="warning" size="sm">Video Pendamping</Badge>}
+                                                {topic.has_video && (
+                                                    <Badge color="info" size="sm">{topic.has_pdf ? 'Video Pendamping' : 'Video YouTube'}</Badge>
+                                                )}
                                                 {topic.is_completed && <Badge color="success" size="sm">Sudah Dibaca</Badge>}
                                             </div>
                                         </div>

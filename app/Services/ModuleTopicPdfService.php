@@ -15,17 +15,14 @@ class ModuleTopicPdfService
     public const DIRECTORY = 'module-topics';
 
     /**
-     * Simpan berkas PDF subbab ke disk privat dan hapus berkas lama bila diganti.
+     * Simpan berkas PDF subbab ke disk privat.
      *
      * @return array{pdf_path: string, pdf_original_name: string, pdf_size: int}
      */
-    public function store(UploadedFile $file, ?string $previousPath = null): array
+    public function store(UploadedFile $file): array
     {
         $storedPath = $file->store(self::DIRECTORY, self::DISK);
-
-        if ($previousPath && $previousPath !== $storedPath) {
-            $this->delete($previousPath);
-        }
+        abort_if($storedPath === false, 500, 'Berkas PDF gagal disimpan.');
 
         $originalName = trim((string) basename($file->getClientOriginalName()));
         if ($originalName === '' || ! str_ends_with(strtolower($originalName), '.pdf')) {

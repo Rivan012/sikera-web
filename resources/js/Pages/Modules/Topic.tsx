@@ -132,11 +132,11 @@ export default function Topic({
                             />
                         </CardContent>
                     </Card>
-                ) : (
+                ) : !topic.youtube_video_id && (
                     <Card>
                         <CardContent>
                             <p className="text-sm text-slate-600 dark:text-slate-300">
-                                Berkas PDF untuk subbab ini belum tersedia di server. Silakan hubungi pengelola modul.
+                                Materi untuk subbab ini belum tersedia. Silakan hubungi pengelola modul.
                             </p>
                         </CardContent>
                     </Card>
@@ -145,7 +145,7 @@ export default function Topic({
                 {topic.youtube_video_id && (
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-base">Video Penjelasan Pendamping</CardTitle>
+                            <CardTitle className="text-base">{hasPdfFile || topic.content_html ? "Video Penjelasan Pendamping" : "Video Materi"}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <div className="aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 dark:border-slate-700">

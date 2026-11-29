@@ -65,6 +65,88 @@ const BANNER_THEMES = [
     { value: 'indigo', label: 'Biru Indigo' },
 ] as const;
 
+type MaterialType = 'pdf' | 'video';
+
+function selectedMaterial<T extends { material_type: MaterialType; youtube_video_id: string; pdf_file: File | null }>(data: T): T {
+    return {
+        ...data,
+        pdf_file: data.material_type === 'pdf' ? data.pdf_file : null,
+        youtube_video_id: data.material_type === 'video' ? data.youtube_video_id : '',
+    };
+}
+
+interface MaterialUploadProps {
+    id: string;
+    type: MaterialType;
+    pdfRequired: boolean;
+    youtubeUrl: string;
+    error?: string;
+    onTypeChange: (type: MaterialType) => void;
+    onPdfChange: (file: File | null) => void;
+    onYoutubeUrlChange: (url: string) => void;
+}
+
+function MaterialUpload({
+    id,
+    type,
+    pdfRequired,
+    youtubeUrl,
+    error,
+    onTypeChange,
+    onPdfChange,
+    onYoutubeUrlChange,
+}: MaterialUploadProps) {
+    return (
+        <>
+            <div className="flex flex-col gap-1">
+                <Label htmlFor={id + '-type'}>Jenis Materi</Label>
+                <Select
+                    id={id + '-type'}
+                    value={type}
+                    onChange={(event) => onTypeChange(event.target.value === 'video' ? 'video' : 'pdf')}
+                >
+                    <option value="pdf">PDF</option>
+                    <option value="video">Video YouTube</option>
+                </Select>
+            </div>
+            <div className="flex flex-col gap-1">
+                {type === 'pdf' ? (
+                    <>
+                        <Label htmlFor={id + '-pdf'}>Berkas PDF (Maks 20 MB){pdfRequired ? ' *' : ''}</Label>
+                        <Input
+                            key="pdf"
+                            id={id + '-pdf'}
+                            name="pdf_file"
+                            type="file"
+                            accept="application/pdf,.pdf"
+                            required={pdfRequired}
+                            aria-invalid={Boolean(error)}
+                            aria-describedby={error ? id + '-error' : undefined}
+                            onChange={(event) => onPdfChange(event.target.files?.[0] ?? null)}
+                        />
+                    </>
+                ) : (
+                    <>
+                        <Label htmlFor={id + '-youtube'}>Tautan Video YouTube *</Label>
+                        <Input
+                            key="youtube"
+                            id={id + '-youtube'}
+                            name="youtube_video_id"
+                            type="url"
+                            required
+                            value={youtubeUrl}
+                            aria-invalid={Boolean(error)}
+                            aria-describedby={error ? id + '-error' : undefined}
+                            onChange={(event) => onYoutubeUrlChange(event.target.value)}
+                        />
+                    </>
+                )}
+                <FieldError id={id + '-error'} message={error} />
+            </div>
+        </>
+    );
+}
+
 export default function Index({ modules, totalTopics, pdfTopicsCount, nextModuleNumber }: AdminModulesProps) {
     const [createOpen, setCreateOpen] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
@@ -87,6 +169,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         topic_code: `${nextModuleNumber}.1`,
         topic_title: '',
         youtube_video_id: '',
+        material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
 
@@ -94,6 +177,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         topic_code: '',
         title: '',
         youtube_video_id: '',
+        material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
 
@@ -102,6 +186,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         topic_code: '',
         title: '',
         youtube_video_id: '',
+        material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
 
@@ -119,6 +204,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             topic_code: `${mod.module_number}.${mod.topics.length + 1}`,
             title: '',
             youtube_video_id: '',
+            material_type: 'pdf',
             pdf_file: null,
         });
     };
@@ -130,13 +216,15 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             _method: 'put',
             topic_code: topic.topic_code,
             title: topic.title,
-            youtube_video_id: topic.youtube_video_id ?? '',
+            youtube_video_id: topic.youtube_video_id ? `https://www.youtube.com/watch?v=${topic.youtube_video_id}` : '',
+            material_type: !topic.has_pdf && topic.youtube_video_id ? 'video' : 'pdf',
             pdf_file: null,
         });
     };
 
     const submitCreateModule = (event: FormEvent) => {
         event.preventDefault();
+        createForm.transform(selectedMaterial);
         createForm.post('/admin/modules', {
             forceFormData: true,
             preserveScroll: true,
@@ -152,6 +240,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         if (!addTopicModule) {
             return;
         }
+        addTopicForm.transform(selectedMaterial);
         addTopicForm.post(`/admin/modules/${addTopicModule.id}/topics`, {
             forceFormData: true,
             preserveScroll: true,
@@ -164,6 +253,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         if (!editingTopic) {
             return;
         }
+        editTopicForm.transform(selectedMaterial);
         editTopicForm.post(`/admin/topics/${editingTopic.topic.id}`, {
             forceFormData: true,
             preserveScroll: true,
@@ -210,7 +300,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
 
     return (
         <AppLayout
-            title="Kelola Modul & Unggah Subbab PDF Flipbook"
+            title="Kelola Modul & Materi"
             actions={
                 <div className="flex flex-wrap gap-2">
                     <a href="/admin/modules/template" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
@@ -228,7 +318,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                 </div>
             }
         >
-            <Head title="Kelola Modul PDF" />
+            <Head title="Kelola Modul" />
 
             <div className="flex flex-col gap-5">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -250,7 +340,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <EmptyState
                         icon={<BookOpenIcon className="size-8" />}
                         title="Belum ada modul edukasi"
-                        description="Tambahkan modul pertama beserta berkas PDF subbab untuk mulai menampilkan pembaca flipbook."
+                        description="Tambahkan modul pertama beserta materi PDF atau video YouTube."
                         action={
                             <Button size="sm" onClick={() => setCreateOpen(true)}>
                                 <PlusIcon />
@@ -285,7 +375,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                         </Link>
                                         <Button variant="default" size="xs" onClick={() => openAddTopic(mod)}>
                                             <PlusIcon />
-                                            Tambah Subbab PDF
+                                            Tambah Subbab
                                         </Button>
                                         <Button
                                             variant="destructive"
@@ -320,11 +410,11 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                                             <Badge color="success" size="sm">
                                                                 PDF: {tp.pdf_original_name || 'Tersedia'} {tp.pdf_size_label ? `(${tp.pdf_size_label})` : ''}
                                                             </Badge>
-                                                        ) : (
-                                                            <Badge color="warning" size="sm">Belum Ada PDF</Badge>
+                                                        ) : !tp.youtube_video_id && (
+                                                            <Badge color="warning" size="sm">Belum Ada Berkas Materi</Badge>
                                                         )}
                                                         {tp.youtube_video_id && (
-                                                            <span>YouTube: {tp.youtube_video_id}</span>
+                                                            <Badge color="info" size="sm">Video YouTube</Badge>
                                                         )}
                                                     </div>
                                                 </div>
@@ -366,9 +456,9 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
                 <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
-                        <DialogTitle>Buat Modul Baru &amp; Unggah PDF Subbab Pertama</DialogTitle>
+                        <DialogTitle>Buat Modul Baru</DialogTitle>
                         <DialogDescription>
-                            Setiap modul baru wajib menyertakan minimal satu berkas PDF subbab agar siap dibuka sebagai flipbook.
+                            Sertakan PDF atau tautan video YouTube untuk subbab pertama.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -493,7 +583,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
 
                         <fieldset className="flex flex-col gap-3 rounded-xl border border-teal-200 bg-teal-50/40 p-4 dark:border-teal-800 dark:bg-teal-950/30">
                             <legend className="px-2 text-xs font-bold text-teal-900 dark:text-teal-200">
-                                Subbab Pertama (Berkas PDF Flipbook)
+                                Subbab Pertama
                             </legend>
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                                 <div className="flex flex-col gap-1 sm:col-span-3">
@@ -519,27 +609,19 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="flex flex-col gap-1">
-                                    <Label htmlFor="m-pdf">Berkas Materi PDF (Maks 20 MB) *</Label>
-                                    <Input
-                                        id="m-pdf"
-                                        name="pdf_file"
-                                        type="file"
-                                        accept="application/pdf,.pdf"
-                                        required
-                                        onChange={(e) => createForm.setData('pdf_file', e.target.files?.[0] ?? null)}
-                                    />
-                                    <FieldError message={createForm.errors.pdf_file} />
-                                </div>
-                                <div className="flex flex-col gap-1">
-                                    <Label htmlFor="m-yt">ID / URL Video YouTube (Opsional)</Label>
-                                    <Input
-                                        id="m-yt"
-                                        value={createForm.data.youtube_video_id}
-                                        onChange={(e) => createForm.setData('youtube_video_id', e.target.value)}
-                                        placeholder="Contoh: v3F4QW_h32M"
-                                    />
-                                </div>
+                                <MaterialUpload
+                                    id="m-material"
+                                    type={createForm.data.material_type}
+                                    pdfRequired={true}
+                                    youtubeUrl={createForm.data.youtube_video_id}
+                                    error={createForm.data.material_type === 'pdf' ? createForm.errors.pdf_file : createForm.errors.youtube_video_id}
+                                    onTypeChange={(type) => {
+                                        createForm.clearErrors('pdf_file', 'youtube_video_id');
+                                        createForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
+                                    }}
+                                    onPdfChange={(file) => createForm.setData('pdf_file', file)}
+                                    onYoutubeUrlChange={(url) => createForm.setData('youtube_video_id', url)}
+                                />
                             </div>
                         </fieldset>
 
@@ -548,7 +630,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                 Batal
                             </Button>
                             <Button type="submit" disabled={createForm.processing}>
-                                {createForm.processing ? 'Mengunggah PDF...' : 'Publikasikan Modul & PDF'}
+                                {createForm.processing ? 'Mempublikasikan...' : 'Publikasikan Modul'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -558,9 +640,9 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             <Dialog open={Boolean(addTopicModule)} onOpenChange={(open) => !open && setAddTopicModule(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Tambah Subbab PDF ke Modul {addTopicModule?.module_number}</DialogTitle>
+                        <DialogTitle>Tambah Subbab ke Modul {addTopicModule?.module_number}</DialogTitle>
                         <DialogDescription>
-                            Unggah berkas PDF materi yang akan ditampilkan sebagai flipbook interaktif.
+                            Unggah PDF atau masukkan tautan video YouTube.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -588,34 +670,26 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                             </div>
                         </div>
 
-                        <div className="flex flex-col gap-1">
-                            <Label htmlFor="at-pdf">Berkas PDF Subbab (Maks 20 MB) *</Label>
-                            <Input
-                                id="at-pdf"
-                                name="pdf_file"
-                                type="file"
-                                accept="application/pdf,.pdf"
-                                required
-                                onChange={(e) => addTopicForm.setData('pdf_file', e.target.files?.[0] ?? null)}
-                            />
-                            <FieldError message={addTopicForm.errors.pdf_file} />
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <Label htmlFor="at-yt">ID / URL Video YouTube (Opsional)</Label>
-                            <Input
-                                id="at-yt"
-                                value={addTopicForm.data.youtube_video_id}
-                                onChange={(e) => addTopicForm.setData('youtube_video_id', e.target.value)}
-                            />
-                        </div>
+                        <MaterialUpload
+                            id="at-material"
+                            type={addTopicForm.data.material_type}
+                            pdfRequired={true}
+                            youtubeUrl={addTopicForm.data.youtube_video_id}
+                            error={addTopicForm.data.material_type === 'pdf' ? addTopicForm.errors.pdf_file : addTopicForm.errors.youtube_video_id}
+                            onTypeChange={(type) => {
+                                addTopicForm.clearErrors('pdf_file', 'youtube_video_id');
+                                addTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
+                            }}
+                            onPdfChange={(file) => addTopicForm.setData('pdf_file', file)}
+                            onYoutubeUrlChange={(url) => addTopicForm.setData('youtube_video_id', url)}
+                        />
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setAddTopicModule(null)}>
                                 Batal
                             </Button>
                             <Button type="submit" disabled={addTopicForm.processing}>
-                                {addTopicForm.processing ? 'Mengunggah...' : 'Simpan Subbab PDF'}
+                                {addTopicForm.processing ? 'Menyimpan...' : 'Simpan Subbab'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -627,7 +701,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <DialogHeader>
                         <DialogTitle>Edit Subbab {editingTopic?.topic.topic_code}</DialogTitle>
                         <DialogDescription>
-                            Perbarui judul atau unggah berkas PDF baru untuk menggantikan PDF saat ini.
+                            Pilih jenis materi. Untuk mempertahankan PDF yang sudah ada, kosongkan kolom berkas.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -655,26 +729,19 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                             </div>
                         </div>
 
-                        <div className="flex flex-col gap-1">
-                            <Label htmlFor="et-pdf">Ganti Berkas PDF (Kosongkan bila tetap)</Label>
-                            <Input
-                                id="et-pdf"
-                                name="pdf_file"
-                                type="file"
-                                accept="application/pdf,.pdf"
-                                onChange={(e) => editTopicForm.setData('pdf_file', e.target.files?.[0] ?? null)}
-                            />
-                            <FieldError message={editTopicForm.errors.pdf_file} />
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <Label htmlFor="et-yt">ID / URL Video YouTube</Label>
-                            <Input
-                                id="et-yt"
-                                value={editTopicForm.data.youtube_video_id}
-                                onChange={(e) => editTopicForm.setData('youtube_video_id', e.target.value)}
-                            />
-                        </div>
+                        <MaterialUpload
+                            id="et-material"
+                            type={editTopicForm.data.material_type}
+                            pdfRequired={Boolean(editingTopic && !editingTopic.topic.has_pdf && editingTopic.topic.youtube_video_id)}
+                            youtubeUrl={editTopicForm.data.youtube_video_id}
+                            error={editTopicForm.data.material_type === 'pdf' ? editTopicForm.errors.pdf_file : editTopicForm.errors.youtube_video_id}
+                            onTypeChange={(type) => {
+                                editTopicForm.clearErrors('pdf_file', 'youtube_video_id');
+                                editTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
+                            }}
+                            onPdfChange={(file) => editTopicForm.setData('pdf_file', file)}
+                            onYoutubeUrlChange={(url) => editTopicForm.setData('youtube_video_id', url)}
+                        />
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setEditingTopic(null)}>
@@ -725,7 +792,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <DialogHeader>
                         <DialogTitle>Hapus Modul {deletingModule?.module_number}?</DialogTitle>
                         <DialogDescription>
-                            Seluruh subbab PDF dan soal Pre-Test milik Modul {deletingModule?.module_number} akan dihapus. Bank soal Post-Test umum tetap dipertahankan.
+                            Seluruh subbab dan soal Pre-Test milik Modul {deletingModule?.module_number} akan dihapus. Bank soal Post-Test umum tetap dipertahankan.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
@@ -744,7 +811,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <DialogHeader>
                         <DialogTitle>Hapus Subbab {deletingTopic?.topic_code}?</DialogTitle>
                         <DialogDescription>
-                            Subbab <strong>{deletingTopic?.title}</strong> beserta berkas PDF-nya akan dihapus dari penyimpanan.
+                            Subbab <strong>{deletingTopic?.title}</strong> beserta berkas materinya akan dihapus dari penyimpanan.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
