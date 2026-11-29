@@ -3,9 +3,9 @@ import { useState, type FormEvent } from 'react';
 import {
     AdminQuestionCard,
     DeleteQuestionDialog,
-    extractOptionText,
     type AdminQuestionRow,
 } from '@/components/admin/questions/QuestionDialogs';
+import { defaultQuestionOptions, QuestionOptionsFields } from '@/components/admin/questions/QuestionOptionsFields';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -24,7 +24,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ClipboardCheckIcon, PlusIcon, SearchIcon } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
-import { cn } from '@/utils';
 
 interface AdminPosttestProps {
     searchQuery: string;
@@ -41,10 +40,7 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
 
     const form = useForm({
         question_text: '',
-        option_a: '',
-        option_b: '',
-        option_c: '',
-        option_d: '',
+        options: defaultQuestionOptions(),
         correct_answer: 'A',
         explanation: '',
     });
@@ -62,10 +58,7 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
         form.clearErrors();
         form.setData({
             question_text: '',
-            option_a: '',
-            option_b: '',
-            option_c: '',
-            option_d: '',
+            options: defaultQuestionOptions(),
             correct_answer: 'A',
             explanation: '',
         });
@@ -77,11 +70,8 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
         form.clearErrors();
         form.setData({
             question_text: item.question_text,
-            option_a: extractOptionText(item.options, 'A'),
-            option_b: extractOptionText(item.options, 'B'),
-            option_c: extractOptionText(item.options, 'C'),
-            option_d: extractOptionText(item.options, 'D'),
-            correct_answer: item.correct_answer || 'A',
+            options: item.options,
+            correct_answer: item.options.some((option) => option.label === item.correct_answer) ? item.correct_answer : '',
             explanation: item.explanation ?? '',
         });
         setDialogOpen(true);
@@ -203,7 +193,7 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
                             {editing ? 'Edit Butir Soal Post-Test' : 'Tambah Soal Post-Test Umum'}
                         </DialogTitle>
                         <DialogDescription>
-                            Isi pertanyaan umum tanpa label modul beserta empat pilihan jawaban A sampai D dan kunci jawaban benar.
+                            Isi pertanyaan, pilihan jawaban, dan kuncinya.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -221,56 +211,27 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
                             <FieldError message={form.errors.question_text} />
                         </div>
 
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            {(['a', 'b', 'c', 'd'] as const).map((letter) => {
-                                const field = `option_${letter}` as const;
-                                const upper = letter.toUpperCase();
-                                return (
-                                    <div key={letter} className="flex flex-col gap-1">
-                                        <Label htmlFor={`poq-${letter}`}>Pilihan {upper} *</Label>
-                                        <Input
-                                            id={`poq-${letter}`}
-                                            name={field}
-                                            required
-                                            value={form.data[field]}
-                                            onChange={(e) => form.setData(field, e.target.value)}
-                                        />
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <FieldError message={(form.errors as Record<string, string>).options || (form.errors as Record<string, string>)['options.0.text']} />
-
-                        <div className="flex flex-col gap-1">
-                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Kunci Jawaban Benar *</span>
-                            <div className="grid grid-cols-4 gap-2">
-                                {(['A', 'B', 'C', 'D'] as const).map((ans) => {
-                                    const active = form.data.correct_answer === ans;
-                                    return (
-                                        <label
-                                            key={ans}
-                                            className={cn(
-                                                'flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-bold',
-                                                active
-                                                    ? 'border-teal-700 bg-teal-50 text-teal-900 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-100'
-                                                    : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
-                                            )}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="correct_answer"
-                                                value={ans}
-                                                checked={active}
-                                                onChange={() => form.setData('correct_answer', ans)}
-                                                className="size-4 border-slate-300 text-teal-700"
-                                            />
-                                            <span>Opsi {ans}</span>
-                                        </label>
-                                    );
-                                })}
-                            </div>
-                            <FieldError message={form.errors.correct_answer} />
-                        </div>
+                        <QuestionOptionsFields
+                            id="poq-options"
+                            options={form.data.options}
+                            correctAnswer={form.data.correct_answer}
+                            errors={form.errors}
+                            onOptionsChange={(options) => {
+                                if (options.length !== form.data.options.length) {
+                                    const optionFields = form.data.options.flatMap((_, index) => [
+                                        `options.${index}.label` as const,
+                                        `options.${index}.text` as const,
+                                    ]);
+                                    form.clearErrors('options', 'correct_answer', ...optionFields);
+                                }
+                                form.setData((data) => ({
+                                    ...data,
+                                    options,
+                                    correct_answer: options.some((option) => option.label === data.correct_answer) ? data.correct_answer : '',
+                                }));
+                            }}
+                            onCorrectAnswerChange={(answer) => form.setData('correct_answer', answer)}
+                        />
 
                         <div className="flex flex-col gap-1">
                             <Label htmlFor="poq-exp">Pembahasan Ilmiah (Opsional)</Label>

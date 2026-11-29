@@ -91,17 +91,15 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
             ->put(route('admin.pretest-questions.update', $created->id), [
                 'module_target' => 2,
                 'question_text' => 'Berapa rentang siklus menstruasi fisiologis menurut FIGO?',
-                'option_a' => '10 sampai 15 hari',
-                'option_b' => '21 sampai 35 hari',
-                'option_c' => '40 sampai 55 hari',
-                'option_d' => 'Lebih dari 60 hari',
-                'correct_answer' => 'C',
+                'options' => $this->optionsThrough('G'),
+                'correct_answer' => 'g',
                 'explanation' => 'Penjelasan diperbarui.',
             ])
             ->assertRedirect(route('admin.pretest-questions.index', ['module' => 2]));
 
         $created->refresh();
-        $this->assertSame('C', $created->correct_answer);
+        $this->assertSame('G', $created->correct_answer);
+        $this->assertSame($this->optionsThrough('G'), $created->options);
 
         $this->actingAs($this->admin)
             ->delete(route('admin.pretest-questions.destroy', $created->id))
@@ -131,11 +129,8 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
         $this->actingAs($this->admin)
             ->post(route('admin.posttest-questions.store'), [
                 'question_text' => 'Skor PBAC berapa yang mengindikasikan menoragia / HMB?',
-                'option_a' => 'Lebih dari atau sama dengan 100 poin',
-                'option_b' => 'Kurang dari 20 poin',
-                'option_c' => 'Antara 10 sampai 30 poin',
-                'option_d' => 'Tepat 50 poin',
-                'correct_answer' => 'A',
+                'options' => $this->optionsThrough('F'),
+                'correct_answer' => 'F',
                 'explanation' => 'Skor PBAC >= 100 berkorelasi dengan kehilangan darah >= 80 ml.',
             ])
             ->assertRedirect(route('admin.posttest-questions.index'));
@@ -145,6 +140,8 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
             ->first();
         $this->assertNotNull($postQuestion);
         $this->assertNull($postQuestion->module_target);
+        $this->assertSame('F', $postQuestion->correct_answer);
+        $this->assertCount(6, $postQuestion->options);
 
         // Menghapus modul hanya menghapus pre_test modul tersebut dan menjaga soal post_test tetap utuh.
         $mod4 = EducationalModule::where('module_number', 4)->firstOrFail();
@@ -156,6 +153,32 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
             'id' => $postQuestion->id,
             'question_type' => TestQuestion::TYPE_POSTTEST,
         ]);
+    }
+
+    public function test_bank_soal_menolak_kunci_di_luar_pilihan_dan_label_ganda(): void
+    {
+        $this->actingAs($this->admin);
+        $options = $this->optionsThrough('F');
+        $payload = ['question_text' => 'Validasi pilihan jawaban', 'options' => $options, 'correct_answer' => 'G'];
+
+        $this->post(route('admin.posttest-questions.store'), $payload)
+            ->assertSessionHasErrors('correct_answer');
+
+        $options[5]['label'] = 'A';
+        $this->post(route('admin.pretest-questions.store'), [
+            ...$payload,
+            'module_target' => 1,
+            'options' => $options,
+            'correct_answer' => 'A',
+        ])->assertSessionHasErrors(['options.0.label', 'options.5.label']);
+
+        $this->post(route('admin.posttest-questions.store'), [
+            ...$payload,
+            'options' => [$options[0]],
+            'correct_answer' => 'A',
+        ])->assertSessionHasErrors('options');
+
+        $this->assertDatabaseMissing('test_questions', ['question_text' => $payload['question_text']]);
     }
 
     public function test_posttest_terkunci_sebelum_semua_modul_selesai_dan_menunggu_3_hari_penuh(): void
@@ -235,6 +258,12 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
         // 5. Setelah lewat 3 hari penuh (+1 hari + 5 menit dari posisi +2 hari): terbuka & hitung N-Gain total
         $this->travel(1)->days();
         $this->travel(5)->minutes();
+
+        $question = TestQuestion::postTest()->orderBy('id')->firstOrFail();
+        $question->update(['options' => $this->optionsThrough('F'), 'correct_answer' => 'F']);
+        $this->get('/posttest')->assertInertia(fn (Assert $page) => $page
+            ->where('questions.0.options.5.label', 'F')
+            ->missing('questions.0.correct_answer'));
 
         $postQuestions = TestQuestion::postTest()->orderBy('id')->get();
         $answers = [];
@@ -316,14 +345,19 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
         $postStore = $this->withToken($adminToken)
             ->postJson('/api/v1/admin/posttest-questions', [
                 'question_text' => 'Soal API Post-Test Umum?',
-                'option_a' => 'Benar A',
-                'option_b' => 'Salah B',
-                'option_c' => 'Salah C',
-                'option_d' => 'Salah D',
-                'correct_answer' => 'A',
+                'options' => $this->optionsThrough('G'),
+                'correct_answer' => 'g',
             ])
-            ->assertCreated();
+            ->assertCreated()
+            ->assertJsonPath('data.question.correct_answer', 'G')
+            ->assertJsonCount(7, 'data.question.options');
         $postId = $postStore->json('data.question.id');
+
+        $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/posttest-questions/{$postId}", [
+                'question_text' => 'Soal API Post-Test Umum diperbarui?',
+                'correct_answer' => 'H',
+            ])->assertUnprocessable()->assertJsonValidationErrors('correct_answer');
 
         // 4. Lewati jeda 3 hari -> mahasiswa ambil & kirim Post-Test API tanpa pencabutan token
         $this->app['auth']->forgetGuards();
@@ -353,5 +387,13 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
         $this->withToken($adminToken)
             ->deleteJson("/api/v1/admin/posttest-questions/{$postId}")
             ->assertOk();
+    }
+
+    /**
+     * @return list<array{label: string, text: string}>
+     */
+    private function optionsThrough(string $lastLabel): array
+    {
+        return array_map(fn (string $label): array => ['label' => $label, 'text' => 'Opsi '.$label], range('A', $lastLabel));
     }
 }

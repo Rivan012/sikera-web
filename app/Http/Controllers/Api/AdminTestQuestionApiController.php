@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreTestQuestionRequest;
 use App\Models\TestQuestion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 
 class AdminTestQuestionApiController extends Controller
 {
@@ -24,25 +24,20 @@ class AdminTestQuestionApiController extends Controller
         return null;
     }
 
-    /**
-     * @return array<int, array{label: string, text: string}>|null
-     */
-    private function normalizePayloadOptions(Request $request): ?array
+    private function payload(Request $request, ?TestQuestion $question = null): array
     {
-        if (is_array($request->input('options'))) {
-            return TestQuestion::normalizeOptions($request->input('options'));
+        $options = $request->input('options');
+        if (is_array($options)) {
+            $options = TestQuestion::normalizeOptions($options);
         }
 
-        if ($request->hasAny(['option_a', 'option_b', 'option_c', 'option_d'])) {
-            return [
-                ['label' => 'A', 'text' => trim((string) $request->input('option_a', ''))],
-                ['label' => 'B', 'text' => trim((string) $request->input('option_b', ''))],
-                ['label' => 'C', 'text' => trim((string) $request->input('option_c', ''))],
-                ['label' => 'D', 'text' => trim((string) $request->input('option_d', ''))],
-            ];
-        }
+        $correctAnswer = $request->input('correct_answer');
 
-        return null;
+        return [
+            ...$request->all(),
+            'options' => $options ?? StoreTestQuestionRequest::legacyOptions($request) ?? $question?->options,
+            'correct_answer' => is_string($correctAnswer) ? strtoupper(trim($correctAnswer)) : $correctAnswer,
+        ];
     }
 
     public function indexPretest(Request $request): JsonResponse
@@ -73,17 +68,11 @@ class AdminTestQuestionApiController extends Controller
             return $denied;
         }
 
-        $options = $this->normalizePayloadOptions($request);
-        $data = array_merge($request->all(), ['options' => $options]);
+        $data = $this->payload($request);
 
         $validator = Validator::make($data, [
             'module_target' => ['required', 'integer', 'exists:educational_modules,module_number'],
-            'question_text' => ['required', 'string', 'max:2000'],
-            'options' => ['required', 'array', 'size:4'],
-            'options.*.label' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
-            'options.*.text' => ['required', 'string', 'max:1000'],
-            'correct_answer' => ['required', Rule::in(['A', 'B', 'C', 'D', 'a', 'b', 'c', 'd'])],
-            'explanation' => ['nullable', 'string', 'max:2000'],
+            ...StoreTestQuestionRequest::QUESTION_RULES,
         ]);
 
         if ($validator->fails()) {
@@ -101,7 +90,7 @@ class AdminTestQuestionApiController extends Controller
             'module_target' => (int) $validated['module_target'],
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => strtoupper($validated['correct_answer']),
+            'correct_answer' => $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -123,17 +112,11 @@ class AdminTestQuestionApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Soal Pre-Test tidak ditemukan.'], 404);
         }
 
-        $options = $this->normalizePayloadOptions($request) ?? $question->options;
-        $data = array_merge($request->all(), ['options' => $options]);
+        $data = $this->payload($request, $question);
 
         $validator = Validator::make($data, [
             'module_target' => ['required', 'integer', 'exists:educational_modules,module_number'],
-            'question_text' => ['required', 'string', 'max:2000'],
-            'options' => ['required', 'array', 'size:4'],
-            'options.*.label' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
-            'options.*.text' => ['required', 'string', 'max:1000'],
-            'correct_answer' => ['required', Rule::in(['A', 'B', 'C', 'D', 'a', 'b', 'c', 'd'])],
-            'explanation' => ['nullable', 'string', 'max:2000'],
+            ...StoreTestQuestionRequest::QUESTION_RULES,
         ]);
 
         if ($validator->fails()) {
@@ -150,7 +133,7 @@ class AdminTestQuestionApiController extends Controller
             'module_target' => (int) $validated['module_target'],
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => strtoupper($validated['correct_answer']),
+            'correct_answer' => $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -203,16 +186,10 @@ class AdminTestQuestionApiController extends Controller
             return $denied;
         }
 
-        $options = $this->normalizePayloadOptions($request);
-        $data = array_merge($request->all(), ['options' => $options]);
+        $data = $this->payload($request);
 
         $validator = Validator::make($data, [
-            'question_text' => ['required', 'string', 'max:2000'],
-            'options' => ['required', 'array', 'size:4'],
-            'options.*.label' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
-            'options.*.text' => ['required', 'string', 'max:1000'],
-            'correct_answer' => ['required', Rule::in(['A', 'B', 'C', 'D', 'a', 'b', 'c', 'd'])],
-            'explanation' => ['nullable', 'string', 'max:2000'],
+            ...StoreTestQuestionRequest::QUESTION_RULES,
         ]);
 
         if ($validator->fails()) {
@@ -230,7 +207,7 @@ class AdminTestQuestionApiController extends Controller
             'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => strtoupper($validated['correct_answer']),
+            'correct_answer' => $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -252,16 +229,10 @@ class AdminTestQuestionApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Soal Post-Test tidak ditemukan.'], 404);
         }
 
-        $options = $this->normalizePayloadOptions($request) ?? $question->options;
-        $data = array_merge($request->all(), ['options' => $options]);
+        $data = $this->payload($request, $question);
 
         $validator = Validator::make($data, [
-            'question_text' => ['required', 'string', 'max:2000'],
-            'options' => ['required', 'array', 'size:4'],
-            'options.*.label' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
-            'options.*.text' => ['required', 'string', 'max:1000'],
-            'correct_answer' => ['required', Rule::in(['A', 'B', 'C', 'D', 'a', 'b', 'c', 'd'])],
-            'explanation' => ['nullable', 'string', 'max:2000'],
+            ...StoreTestQuestionRequest::QUESTION_RULES,
         ]);
 
         if ($validator->fails()) {
@@ -278,7 +249,7 @@ class AdminTestQuestionApiController extends Controller
             'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => strtoupper($validated['correct_answer']),
+            'correct_answer' => $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 

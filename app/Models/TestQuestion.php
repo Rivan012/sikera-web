@@ -84,8 +84,10 @@ class TestQuestion extends Model
 
         foreach ($rawOptions as $key => $val) {
             if (is_array($val) && (isset($val['label']) || isset($val['text']))) {
-                $label = strtoupper(trim((string) ($val['label'] ?? chr(65 + $index))));
-                $text = trim((string) ($val['text'] ?? ''));
+                $rawLabel = $val['label'] ?? chr(65 + $index);
+                $rawText = $val['text'] ?? '';
+                $label = is_scalar($rawLabel) ? strtoupper(trim((string) $rawLabel)) : '';
+                $text = is_scalar($rawText) ? trim((string) $rawText) : '';
             } elseif (is_string($key) && ! is_numeric($key)) {
                 $label = strtoupper(trim($key));
                 $text = is_string($val) ? trim($val) : (string) json_encode($val);

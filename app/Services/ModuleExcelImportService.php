@@ -123,6 +123,10 @@ class ModuleExcelImportService
             // 3. Proses Bank Soal Kuesioner
             foreach ($parsed['questions'] as $qData) {
                 $modTarget = (int) $qData['module_target'];
+                $options = TestQuestion::normalizeOptions($qData['options']);
+                if (count($options) < 2 || ! in_array($qData['correct_answer'], array_column($options, 'label'), true)) {
+                    throw new Exception('Soal Excel "'.$qData['question_text'].'" harus memiliki minimal dua pilihan dan kunci yang sesuai.');
+                }
 
                 $existingQ = TestQuestion::preTest()
                     ->where('module_target', $modTarget)
@@ -132,7 +136,7 @@ class ModuleExcelImportService
                 if ($existingQ) {
                     if ($overwriteExisting) {
                         $existingQ->update([
-                            'options' => $qData['options'],
+                            'options' => $options,
                             'correct_answer' => $qData['correct_answer'],
                             'explanation' => $qData['explanation'] ?? $existingQ->explanation,
                         ]);
@@ -143,7 +147,7 @@ class ModuleExcelImportService
                         'question_type' => TestQuestion::TYPE_PRETEST,
                         'module_target' => $modTarget,
                         'question_text' => $qData['question_text'],
-                        'options' => $qData['options'],
+                        'options' => $options,
                         'correct_answer' => $qData['correct_answer'],
                         'explanation' => $qData['explanation'] ?? null,
                     ]);
@@ -308,29 +312,7 @@ class ModuleExcelImportService
                     ];
                 }
             } elseif (str_contains($lower, 'soal') || str_contains($lower, 'kuesioner')) {
-                foreach ($rows as $r) {
-                    $modTarget = $r[0] ?? null;
-                    $qText = trim($r[2] ?? '');
-                    if (! is_numeric($modTarget) || empty($qText) || str_contains(strtolower($qText), 'pertanyaan')) {
-                        continue;
-                    }
-                    $correct = strtoupper(trim($r[7] ?? 'A'));
-                    if (! in_array($correct, ['A', 'B', 'C', 'D'])) {
-                        $correct = 'A';
-                    }
-                    $questions[] = [
-                        'module_target' => (int) $modTarget,
-                        'question_text' => $qText,
-                        'options' => [
-                            ['label' => 'A', 'text' => trim($r[3] ?? '')],
-                            ['label' => 'B', 'text' => trim($r[4] ?? '')],
-                            ['label' => 'C', 'text' => trim($r[5] ?? '')],
-                            ['label' => 'D', 'text' => trim($r[6] ?? '')],
-                        ],
-                        'correct_answer' => $correct,
-                        'explanation' => ! empty($r[8]) ? trim($r[8]) : null,
-                    ];
-                }
+                $questions = [...$questions, ...$this->parseQuestionRows($rows)];
             }
         }
 
@@ -342,6 +324,65 @@ class ModuleExcelImportService
             'topics' => $topics,
             'questions' => $questions,
         ];
+    }
+
+    /**
+     * @param  array<int, array<int, string>>  $rows
+     * @return list<array{module_target: int, question_text: string, options: array<string, string>, correct_answer: string, explanation: ?string}>
+     */
+    private function parseQuestionRows(array $rows): array
+    {
+        $questions = [];
+        $optionColumns = ['A' => 3, 'B' => 4, 'C' => 5, 'D' => 6];
+        $keyColumn = 7;
+        $explanationColumn = 8;
+
+        foreach ($rows as $row) {
+            $moduleTarget = $row[0] ?? null;
+            if (! is_numeric($moduleTarget)) {
+                $headers = [];
+                foreach ($row as $column => $value) {
+                    $title = strtoupper(trim($value));
+                    if (preg_match('/\A(?:PILIHAN(?:\s+JAWABAN)?|OPSI)\s+([A-Z])\*?\z/', $title, $match)) {
+                        $headers[$match[1]] = $column;
+                    } elseif (str_starts_with($title, 'KUNCI JAWABAN')) {
+                        $keyColumn = $column;
+                    } elseif (str_starts_with($title, 'PENJELASAN') || str_starts_with($title, 'PEMBAHASAN')) {
+                        $explanationColumn = $column;
+                    }
+                }
+                if ($headers !== []) {
+                    ksort($headers);
+                    $optionColumns = $headers;
+                }
+
+                continue;
+            }
+
+            $questionText = trim($row[2] ?? '');
+            if ($questionText === '') {
+                continue;
+            }
+
+            $options = [];
+            foreach ($optionColumns as $label => $column) {
+                $text = trim($row[$column] ?? '');
+                if ($text !== '') {
+                    $options[$label] = $text;
+                }
+            }
+
+            $explanation = trim($row[$explanationColumn] ?? '');
+            $questions[] = [
+                'module_target' => (int) $moduleTarget,
+                'question_text' => $questionText,
+                'options' => $options,
+                'correct_answer' => strtoupper(trim($row[$keyColumn] ?? '')) ?: 'A',
+                'explanation' => $explanation === '' ? null : $explanation,
+            ];
+        }
+
+        return $questions;
     }
 
     /**

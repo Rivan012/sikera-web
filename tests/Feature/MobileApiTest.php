@@ -121,6 +121,11 @@ class MobileApiTest extends TestCase
         $token = $mhs->createToken('test')->plainTextToken;
         $module1 = EducationalModule::where('module_number', 1)->first();
         $topic1 = $module1->topics()->first();
+        $question = TestQuestion::preTest()->where('module_target', 1)->orderBy('id')->firstOrFail();
+        $question->update([
+            'options' => [...$question->options, ['label' => 'E', 'text' => 'Pilihan E'], ['label' => 'F', 'text' => 'Pilihan F']],
+            'correct_answer' => 'F',
+        ]);
 
         $moduleDetail = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson("/api/v1/modules/{$module1->id}");
@@ -140,7 +145,7 @@ class MobileApiTest extends TestCase
             ->getJson("/api/v1/modules/{$module1->id}/pretest");
 
         $pretestQuestions->assertStatus(200)
-            ->assertJsonStructure(['data' => ['questions']]);
+            ->assertJsonPath('data.questions.0.options.5.label', 'F');
 
         // 3. Submit Pre-Test
         $questions = TestQuestion::where('module_target', 1)->get();

@@ -22,10 +22,6 @@ export interface AdminQuestionRow {
     explanation: string | null;
 }
 
-export function extractOptionText(options: QuestionOption[], label: string): string {
-    return options.find((opt) => opt.label.toUpperCase() === label)?.text ?? '';
-}
-
 export function AdminQuestionCard({
     item,
     index,

@@ -760,7 +760,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <DialogHeader>
                         <DialogTitle>Impor Struktur Modul dari Excel</DialogTitle>
                         <DialogDescription>
-                            Unggah berkas `.xlsx` sesuai format template SIKERA untuk menyinkronkan metadata modul dan butir soal Pre-Test.
+                            Gunakan template SIKERA untuk mengimpor modul dan soal Pre-Test. Untuk pilihan tambahan, beri judul kolom Pilihan Jawaban E, F, dan seterusnya.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={submitImportExcel} className="flex flex-col gap-4">

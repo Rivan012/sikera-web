@@ -1,7 +1,12 @@
 import sys
 import json
 import os
+import re
 import openpyxl
+
+def worksheet_text(row, column):
+    return str(row[column]).strip() if column < len(row) and row[column] is not None else ""
+
 
 def parse_excel(file_path):
     if not os.path.exists(file_path):
@@ -117,41 +122,44 @@ def parse_excel(file_path):
 
     if quiz_sheet_name in wb.sheetnames:
         ws = wb[quiz_sheet_name]
+        option_columns = {"A": 3, "B": 4, "C": 5, "D": 6}
+        key_column = 7
+        explanation_column = 8
         for row in ws.iter_rows(min_row=2, values_only=True):
             if not row or row[0] is None:
                 continue
-            # 0: Modul Target, 1: Nomor Soal, 2: Teks Pertanyaan, 3: Opsi A, 4: Opsi B, 5: Opsi C, 6: Opsi D, 7: Kunci, 8: Penjelasan
             try:
                 mod_target = int(row[0])
             except (ValueError, TypeError):
+                headers = {}
+                for column, value in enumerate(row):
+                    title = str(value or "").strip().upper()
+                    match = re.fullmatch(r"(?:PILIHAN(?:\s+JAWABAN)?|OPSI)\s+([A-Z])\*?", title)
+                    if match:
+                        headers[match[1]] = column
+                    elif title.startswith("KUNCI JAWABAN"):
+                        key_column = column
+                    elif title.startswith(("PENJELASAN", "PEMBAHASAN")):
+                        explanation_column = column
+                if headers:
+                    option_columns = headers
                 continue
 
-            q_text = str(row[2]).strip() if len(row) > 2 and row[2] is not None else ""
+            q_text = worksheet_text(row, 2)
             if not q_text:
                 continue
 
-            opt_a = str(row[3]).strip() if len(row) > 3 and row[3] is not None else ""
-            opt_b = str(row[4]).strip() if len(row) > 4 and row[4] is not None else ""
-            opt_c = str(row[5]).strip() if len(row) > 5 and row[5] is not None else ""
-            opt_d = str(row[6]).strip() if len(row) > 6 and row[6] is not None else ""
-
-            correct_ans = str(row[7]).strip().upper() if len(row) > 7 and row[7] is not None else "A"
-            if correct_ans not in ["A", "B", "C", "D"]:
-                correct_ans = "A"
-
-            explanation = str(row[8]).strip() if len(row) > 8 and row[8] is not None else None
-
+            options = {
+                label: text
+                for label, column in sorted(option_columns.items())
+                if (text := worksheet_text(row, column))
+            }
             questions.append({
                 "module_target": mod_target,
                 "question_text": q_text,
-                "options": {
-                    "A": opt_a,
-                    "B": opt_b,
-                    "C": opt_c,
-                    "D": opt_d
-                },
-                "correct_answer": correct_ans,
-                "explanation": explanation
+                "options": options,
+                "correct_answer": worksheet_text(row, key_column).upper() or "A",
+                "explanation": worksheet_text(row, explanation_column) or None
             })
 
     return {

@@ -10,7 +10,9 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
+use ZipArchive;
 
 class AdminModuleCrudTest extends TestCase
 {
@@ -200,6 +202,61 @@ class AdminModuleCrudTest extends TestCase
             'module_target' => 1,
             'correct_answer' => 'B',
         ]);
+    }
+
+    #[TestWith(['.xlsx'])]
+    #[TestWith(['.tmp'])]
+    public function test_impor_excel_memakai_opsi_tambahan_dan_kunci_di_luar_d(string $extension): void
+    {
+        $tempPath = tempnam(sys_get_temp_dir(), 'sikera-module-');
+        $path = $tempPath.$extension;
+        rename($tempPath, $path);
+
+        try {
+            copy(public_path('templates/format_modul_sikera.xlsx'), $path);
+            $zip = new ZipArchive;
+            $this->assertTrue($zip->open($path));
+
+            $sheetPath = 'xl/worksheets/sheet3.xml';
+            $sheet = simplexml_load_string($zip->getFromName($sheetPath));
+            foreach ($sheet->sheetData->row as $row) {
+                $number = (int) $row['r'];
+                if ($number === 4 || $number === 5) {
+                    foreach (['J' => 'E', 'K' => 'F', 'L' => 'G'] as $column => $label) {
+                        $cell = $row->addChild('c');
+                        $cell->addAttribute('r', $column.$number);
+                        $cell->addAttribute('t', 'inlineStr');
+                        $cell->addChild('is')->addChild('t', ($number === 4 ? 'Pilihan Jawaban ' : 'Opsi ').$label);
+                    }
+                }
+
+                if ($number === 5) {
+                    foreach ($row->c as $cell) {
+                        if ((string) $cell['r'] === 'H5') {
+                            $cell['t'] = 'inlineStr';
+                            unset($cell->v);
+                            if (! isset($cell->is)) {
+                                $cell->addChild('is')->addChild('t', 'G');
+                            } else {
+                                $cell->is->t = 'G';
+                            }
+                        }
+                    }
+                }
+            }
+            $zip->addFromString($sheetPath, $sheet->asXML());
+            $zip->close();
+
+            $this->actingAs($this->admin)->post(route('admin.modules.import'), [
+                'excel_file' => new UploadedFile($path, 'modul.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+            ])->assertRedirect(route('admin.modules.index'))->assertSessionHas('success');
+
+            $question = TestQuestion::preTest()->where('module_target', 1)->where('correct_answer', 'G')->sole();
+            $this->assertSame(range('A', 'G'), array_column($question->options, 'label'));
+            $this->assertSame('Opsi G', $question->options[6]['text']);
+        } finally {
+            unlink($path);
+        }
     }
 
     public function test_mahasiswa_tidak_dapat_mengimpor_modul_lewat_excel(): void
