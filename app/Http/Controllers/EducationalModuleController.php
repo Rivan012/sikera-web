@@ -8,7 +8,7 @@ use App\Models\ModuleProgress;
 use App\Models\ModuleTopic;
 use App\Models\User;
 use App\Services\EvaluationEligibilityService;
-use App\Services\ModuleTopicPdfService;
+use App\Services\ModuleTopicFileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,7 +36,7 @@ class EducationalModuleController extends Controller
     public function index(EvaluationEligibilityService $eligibility): Response
     {
         $user = Auth::user();
-        $modules = EducationalModule::with(['topics:id,educational_module_id,pdf_path'])
+        $modules = EducationalModule::with(['topics:id,educational_module_id,pdf_path,pptx_path'])
             ->withCount('topics')
             ->orderBy('module_number')
             ->get();
@@ -73,6 +73,7 @@ class EducationalModuleController extends Controller
                 'completed' => $completedCount,
                 'total' => $module->topics_count,
                 'pdf_count' => $pdfCount,
+                'pptx_count' => $module->topics->filter(fn (ModuleTopic $topic): bool => $topic->hasPptx())->count(),
                 'percentage' => $percentage,
                 'has_pretest' => $hasPretest,
                 'all_topics_done' => $allTopicsDone,
@@ -108,6 +109,7 @@ class EducationalModuleController extends Controller
             'topic_code' => $topic->topic_code,
             'title' => $topic->title,
             'has_pdf' => $topic->hasPdf(),
+            'has_pptx' => $topic->hasPptx(),
             'pdf_size_label' => $topic->formattedPdfSize(),
             'has_video' => filled($topic->youtube_video_id),
             'is_completed' => in_array($topic->id, $completedTopicIds, true),
@@ -124,6 +126,7 @@ class EducationalModuleController extends Controller
                 'estimated_time' => $module->estimated_time,
                 'topics_count' => $module->topics->count(),
                 'pdf_count' => $module->topics->filter(fn (ModuleTopic $t): bool => $t->hasPdf())->count(),
+                'pptx_count' => $module->topics->filter(fn (ModuleTopic $t): bool => $t->hasPptx())->count(),
             ],
             'topics' => $topics,
             'allTopicsDone' => $allTopicsDone,
@@ -134,7 +137,7 @@ class EducationalModuleController extends Controller
     public function showTopic(
         int $moduleId,
         int $topicId,
-        ModuleTopicPdfService $pdfService,
+        ModuleTopicFileService $fileService,
         EvaluationEligibilityService $eligibility
     ): Response|RedirectResponse {
         $user = Auth::user();
@@ -163,7 +166,7 @@ class EducationalModuleController extends Controller
         $prevTopic = $currentIndex > 0 ? $allTopics[$currentIndex - 1] : null;
         $nextTopic = $currentIndex < $allTopics->count() - 1 ? $allTopics[$currentIndex + 1] : null;
 
-        $hasPdfFile = $pdfService->exists($topic->pdf_path);
+        $hasPdfFile = $fileService->exists($topic->pdf_path);
         $pdfUrl = $hasPdfFile ? route('modules.topic.pdf', [$module->id, $topic->id]) : null;
 
         return Inertia::render('Modules/Topic', [
@@ -199,15 +202,17 @@ class EducationalModuleController extends Controller
             ] : null,
             'hasPdfFile' => $hasPdfFile,
             'pdfUrl' => $pdfUrl,
+            'pptxUrl' => $fileService->exists($topic->pptx_path) ? route('modules.topic.pptx', [$module->id, $topic->id]) : null,
             'posttestGate' => $posttestGate,
         ]);
     }
 
-    public function streamTopicPdf(
+    public function streamTopicFile(
         Request $request,
         int $moduleId,
         int $topicId,
-        ModuleTopicPdfService $pdfService
+        ModuleTopicFileService $fileService,
+        string $format = 'pdf'
     ): BinaryFileResponse|RedirectResponse {
         $user = Auth::user();
         $module = EducationalModule::findOrFail($moduleId);
@@ -219,9 +224,9 @@ class EducationalModuleController extends Controller
             }
 
             return redirect()->route('modules.pretest.show', $module->id)
-                ->with('warning', 'Selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu untuk membuka berkas PDF materi.');
+                ->with('warning', 'Selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu untuk membuka berkas materi.');
         }
 
-        return $pdfService->streamResponse($topic);
+        return $format === 'pptx' ? $fileService->downloadPptx($topic) : $fileService->streamResponse($topic);
     }
 }

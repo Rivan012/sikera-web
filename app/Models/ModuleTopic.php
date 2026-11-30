@@ -18,6 +18,7 @@ class ModuleTopic extends Model
         'pdf_path',
         'pdf_original_name',
         'pdf_size',
+        'pptx_path',
         'order_index',
     ];
 
@@ -51,6 +52,11 @@ class ModuleTopic extends Model
     public function hasPdf(): bool
     {
         return filled($this->pdf_path);
+    }
+
+    public function hasPptx(): bool
+    {
+        return filled($this->pptx_path);
     }
 
     public function formattedPdfSize(): ?string

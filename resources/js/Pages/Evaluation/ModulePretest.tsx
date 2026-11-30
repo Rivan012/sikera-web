@@ -70,7 +70,7 @@ export default function ModulePretest({ module, questions }: ModulePretestProps)
                         </div>
                         <CardTitle className="mt-1 text-xl">{module.title}</CardTitle>
                         <CardDescription>
-                            Jawab setiap butir soal sesuai pengetahuan Anda saat ini untuk membuka akses subbab flipbook PDF pada Modul {module.module_number}.
+                            Jawab setiap butir soal sesuai pengetahuan Anda saat ini untuk membuka akses materi subbab pada Modul {module.module_number}.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>

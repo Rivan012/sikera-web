@@ -67,7 +67,7 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     // Mahasiswa Menu Utama
     Route::get('/mahasiswa/dashboard', [MahasiswaDashboardController::class, 'index'])->name('mahasiswa.dashboard');
 
-    // I1: Modul Edukasi Flipbook PDF & Pre-Test per Modul
+    // I1: Modul Edukasi & Pre-Test per Modul
     Route::get('/modules', [EducationalModuleController::class, 'index'])->name('modules.index');
     Route::get('/modules/{id}', [EducationalModuleController::class, 'show'])->name('modules.show');
     Route::get('/modules/{id}/pretest', [EvaluationController::class, 'showModulePretest'])->name('modules.pretest.show');
@@ -75,7 +75,8 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::get('/modules/{id}/posttest', [EvaluationController::class, 'showModulePosttest'])->name('modules.posttest.show');
     Route::post('/modules/{id}/posttest', [EvaluationController::class, 'submitModulePosttest'])->name('modules.posttest.submit');
     Route::get('/modules/{moduleId}/topic/{topicId}', [EducationalModuleController::class, 'showTopic'])->name('modules.topic');
-    Route::get('/modules/{moduleId}/topic/{topicId}/pdf', [EducationalModuleController::class, 'streamTopicPdf'])->name('modules.topic.pdf');
+    Route::get('/modules/{moduleId}/topic/{topicId}/pdf', [EducationalModuleController::class, 'streamTopicFile'])->name('modules.topic.pdf');
+    Route::get('/modules/{moduleId}/topic/{topicId}/pptx', [EducationalModuleController::class, 'streamTopicFile'])->defaults('format', 'pptx')->name('modules.topic.pptx');
 
     // I2: Projek Visual Poster Kaspro
     Route::get('/posters', [PosterController::class, 'index'])->name('posters.index');
@@ -116,7 +117,7 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::put('/admin/users/{user}', [AdminUserController::class, 'update'])->name('admin.users.update');
     Route::delete('/admin/users/{user}', [AdminUserController::class, 'destroy'])->name('admin.users.destroy');
 
-    // 3.3 Kelola & Unggah Modul Edukasi PDF Flipbook
+    // 3.3 Kelola & Unggah Materi Modul Edukasi
     Route::get('/admin/modules/template', [AdminModuleController::class, 'downloadTemplate'])->name('admin.modules.template');
     Route::get('/admin/modules/preview-banner', [AdminModuleController::class, 'previewBannerSvg'])->name('admin.modules.banner.preview');
     Route::post('/admin/modules/import', [AdminModuleController::class, 'importExcel'])->name('admin.modules.import');

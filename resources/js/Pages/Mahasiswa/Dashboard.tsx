@@ -83,7 +83,7 @@ export default function Dashboard({
                                     Selamat datang, {user?.name}
                                 </h2>
                                 <p className="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                                    Selesaikan Pre-Test pada masing-masing modul sebelum membuka subbab flipbook PDF. Setelah seluruh subbab tuntas, Post-Test akhir akan terbuka otomatis setelah jeda 3 hari.
+                                    Selesaikan Pre-Test pada masing-masing modul sebelum membuka materi subbab. Setelah seluruh subbab tuntas, Post-Test akhir akan terbuka otomatis setelah jeda 3 hari.
                                 </p>
                             </div>
 
@@ -199,7 +199,7 @@ export default function Dashboard({
 
                 <section>
                     <div className="mb-4 flex items-center justify-between gap-2">
-                        <h2 className="text-lg font-bold text-slate-900 dark:text-white">Modul Pembelajaran Flipbook PDF</h2>
+                        <h2 className="text-lg font-bold text-slate-900 dark:text-white">Modul Pembelajaran</h2>
                         <Link href="/modules" className="text-sm font-semibold text-teal-700 hover:underline dark:text-teal-300">
                             Buka Semua Modul
                         </Link>
@@ -253,7 +253,7 @@ export default function Dashboard({
                                                     ) : (
                                                         <>
                                                             <BookOpenIcon />
-                                                            Baca Flipbook
+                                                            Buka Materi
                                                         </>
                                                     )}
                                                 </Link>

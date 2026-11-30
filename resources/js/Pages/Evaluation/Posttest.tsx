@@ -113,7 +113,7 @@ export default function Posttest({ gate, preScore, questions, modulesProgress }:
 
                             <div className="flex flex-wrap justify-end gap-2">
                                 <Link href="/modules" className={buttonVariants({ variant: 'outline' })}>
-                                    Buka Kembali Modul Flipbook
+                                    Buka Kembali Modul
                                 </Link>
                                 <Link href="/mahasiswa/dashboard" className={buttonVariants({ variant: 'default' })}>
                                     Kembali ke Menu Utama
@@ -214,7 +214,7 @@ export default function Posttest({ gate, preScore, questions, modulesProgress }:
                                     Rata-rata skor Pre-Test Anda: <strong>{preScore}</strong>
                                 </span>
                                 <Link href="/modules" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                                    Ulas Kembali Flipbook Materi
+                                    Ulas Kembali Materi
                                 </Link>
                             </div>
                         </CardContent>

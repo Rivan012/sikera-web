@@ -10,7 +10,7 @@ use App\Models\ModuleTopic;
 use App\Models\TestQuestion;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
-use App\Services\ModuleTopicPdfService;
+use App\Services\ModuleTopicFileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -40,8 +40,8 @@ class AdminModuleController extends Controller
             ->get();
 
         $totalTopics = $modules->sum(fn (EducationalModule $m): int => $m->topics->count());
-        $pdfTopicsCount = $modules->sum(
-            fn (EducationalModule $m): int => $m->topics->filter(fn (ModuleTopic $t): bool => $t->hasPdf())->count()
+        $fileTopicsCount = $modules->sum(
+            fn (EducationalModule $m): int => $m->topics->filter(fn (ModuleTopic $t): bool => $t->hasPdf() || $t->hasPptx())->count()
         );
 
         $moduleItems = $modules->map(fn (EducationalModule $m): array => [
@@ -59,6 +59,7 @@ class AdminModuleController extends Controller
                 'title' => $tp->title,
                 'youtube_video_id' => $tp->youtube_video_id,
                 'has_pdf' => $tp->hasPdf(),
+                'has_pptx' => $tp->hasPptx(),
                 'pdf_original_name' => $tp->pdf_original_name,
                 'pdf_size_label' => $tp->formattedPdfSize(),
             ]),
@@ -67,7 +68,7 @@ class AdminModuleController extends Controller
         return Inertia::render('Admin/Modules/Index', [
             'modules' => $moduleItems,
             'totalTopics' => $totalTopics,
-            'pdfTopicsCount' => $pdfTopicsCount,
+            'fileTopicsCount' => $fileTopicsCount,
             'nextModuleNumber' => ((int) $modules->max('module_number')) + 1,
         ]);
     }
@@ -75,7 +76,7 @@ class AdminModuleController extends Controller
     public function store(
         StoreModuleRequest $request,
         ModuleBannerService $bannerService,
-        ModuleTopicPdfService $pdfService
+        ModuleTopicFileService $fileService
     ): RedirectResponse {
         $validated = $request->validated();
 
@@ -89,10 +90,11 @@ class AdminModuleController extends Controller
             colorTheme: $request->input('banner_theme', 'teal')
         );
 
-        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
+        $pdfData = isset($validated['pdf_file']) ? $fileService->store($validated['pdf_file']) : [];
+        $pptxPath = isset($validated['pptx_file']) ? $fileService->storePptx($validated['pptx_file']) : null;
 
         try {
-            $module = DB::transaction(function () use ($validated, $bannerPath, $pdfData): EducationalModule {
+            $module = DB::transaction(function () use ($validated, $bannerPath, $pdfData, $pptxPath): EducationalModule {
                 $module = EducationalModule::create([
                     'module_number' => $validated['module_number'],
                     'title' => $validated['title'],
@@ -109,13 +111,14 @@ class AdminModuleController extends Controller
                     'youtube_video_id' => $validated['youtube_video_id'] ?? null,
                     'content_html' => null,
                     ...$pdfData,
+                    'pptx_path' => $pptxPath,
                     'order_index' => 1,
                 ]);
 
                 return $module;
             });
         } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path'] ?? null);
+            $fileService->delete($pdfData['pdf_path'] ?? $pptxPath);
 
             throw $e;
         }
@@ -173,13 +176,14 @@ class AdminModuleController extends Controller
     public function storeTopic(
         StoreModuleTopicRequest $request,
         int $moduleId,
-        ModuleTopicPdfService $pdfService
+        ModuleTopicFileService $fileService
     ): RedirectResponse {
         $module = EducationalModule::findOrFail($moduleId);
         $validated = $request->validated();
 
         $orderIndex = ((int) $module->topics()->max('order_index')) + 1;
-        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
+        $pdfData = isset($validated['pdf_file']) ? $fileService->store($validated['pdf_file']) : [];
+        $pptxPath = isset($validated['pptx_file']) ? $fileService->storePptx($validated['pptx_file']) : null;
 
         try {
             ModuleTopic::create([
@@ -189,10 +193,11 @@ class AdminModuleController extends Controller
                 'youtube_video_id' => $validated['youtube_video_id'] ?? null,
                 'content_html' => null,
                 ...$pdfData,
+                'pptx_path' => $pptxPath,
                 'order_index' => $orderIndex,
             ]);
         } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path'] ?? null);
+            $fileService->delete($pdfData['pdf_path'] ?? $pptxPath);
 
             throw $e;
         }
@@ -204,27 +209,32 @@ class AdminModuleController extends Controller
     public function updateTopic(
         UpdateModuleTopicRequest $request,
         int $id,
-        ModuleTopicPdfService $pdfService
+        ModuleTopicFileService $fileService
     ): RedirectResponse {
         $validated = $request->validated();
         $type = $validated['material_type'] ?? null;
-        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
+        $pdfData = isset($validated['pdf_file']) ? $fileService->store($validated['pdf_file']) : [];
+        $pptxPath = isset($validated['pptx_file']) ? $fileService->storePptx($validated['pptx_file']) : null;
 
         try {
-            [$topic, $replacedPdfPath] = DB::transaction(function () use ($id, $validated, $type, $pdfData): array {
+            [$topic, $replacedPdfPath, $replacedPptxPath] = DB::transaction(function () use ($id, $validated, $type, $pdfData, $pptxPath): array {
                 $topic = ModuleTopic::lockForUpdate()->findOrFail($id);
                 $oldPdfPath = $topic->pdf_path;
+                $oldPptxPath = $topic->pptx_path;
                 $attributes = [
                     'topic_code' => $validated['topic_code'],
                     'title' => $validated['title'],
                     ...$pdfData,
                 ];
 
-                if ($type === 'video') {
-                    $attributes['youtube_video_id'] = $validated['youtube_video_id'];
+                if ($type === 'video' || $pptxPath !== null) {
+                    $attributes['youtube_video_id'] = $validated['youtube_video_id'] ?? null;
                     $attributes['pdf_path'] = null;
                     $attributes['pdf_original_name'] = null;
                     $attributes['pdf_size'] = null;
+                    $attributes['pptx_path'] = $pptxPath;
+                } elseif ($type === 'pptx' && ! $topic->hasPdf() && ! $topic->hasPptx() && filled($topic->youtube_video_id)) {
+                    throw ValidationException::withMessages(['pptx_file' => 'Unggah PowerPoint untuk menggantikan video YouTube.']);
                 } elseif ($type === 'pdf' && ! $topic->hasPdf() && filled($topic->youtube_video_id)) {
                     if ($pdfData === []) {
                         throw ValidationException::withMessages(['pdf_file' => 'Unggah PDF untuk menggantikan video YouTube.']);
@@ -235,53 +245,61 @@ class AdminModuleController extends Controller
                     $attributes['youtube_video_id'] = $validated['youtube_video_id'] ?? null;
                 }
 
+                if ($pdfData !== []) {
+                    $attributes['pptx_path'] = null;
+                }
+
                 $topic->update($attributes);
 
-                return [$topic, $oldPdfPath !== $topic->pdf_path ? $oldPdfPath : null];
+                return [
+                    $topic,
+                    $oldPdfPath !== $topic->pdf_path ? $oldPdfPath : null,
+                    $oldPptxPath !== $topic->pptx_path ? $oldPptxPath : null,
+                ];
             });
         } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path'] ?? null);
+            $fileService->delete($pdfData['pdf_path'] ?? $pptxPath);
 
             throw $e;
         }
 
-        $pdfService->delete($replacedPdfPath);
+        $fileService->delete($replacedPdfPath);
+        $fileService->delete($replacedPptxPath);
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil diperbarui.');
     }
 
-    public function destroy(int $id, ModuleTopicPdfService $pdfService): RedirectResponse
+    public function destroy(int $id, ModuleTopicFileService $fileService): RedirectResponse
     {
         $this->authorizeAdmin();
 
-        $module = EducationalModule::with('topics:id,educational_module_id,pdf_path')->findOrFail($id);
+        $module = EducationalModule::with('topics:id,educational_module_id,pdf_path,pptx_path')->findOrFail($id);
         $moduleNumber = $module->module_number;
         $title = $module->title;
-        $pdfPaths = $module->topics->pluck('pdf_path')->filter()->all();
 
         TestQuestion::preTest()->where('module_target', $moduleNumber)->delete();
         $module->delete();
 
-        foreach ($pdfPaths as $path) {
-            $pdfService->delete($path);
+        foreach ($module->topics as $topic) {
+            $fileService->delete($topic->pdf_path);
+            $fileService->delete($topic->pptx_path);
         }
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Modul #'.$moduleNumber.' ("'.$title.'") beserta seluruh subbabnya berhasil dihapus.');
     }
 
-    public function destroyTopic(int $id, ModuleTopicPdfService $pdfService): RedirectResponse
+    public function destroyTopic(int $id, ModuleTopicFileService $fileService): RedirectResponse
     {
         $this->authorizeAdmin();
 
         $topic = ModuleTopic::findOrFail($id);
         $title = $topic->title;
         $topicCode = $topic->topic_code;
-        $pdfPath = $topic->pdf_path;
-
         $topic->delete();
-        $pdfService->delete($pdfPath);
+        $fileService->delete($topic->pdf_path);
+        $fileService->delete($topic->pptx_path);
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Subbab '.$topicCode.' ("'.$title.'") berhasil dihapus.');

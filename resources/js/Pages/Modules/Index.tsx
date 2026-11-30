@@ -21,6 +21,7 @@ interface ModuleCatalogItem {
     completed: number;
     total: number;
     pdf_count: number;
+    pptx_count: number;
     percentage: number;
     has_pretest: boolean;
     all_topics_done: boolean;
@@ -39,7 +40,7 @@ export default function Index({ modules, posttestGate }: ModulesIndexProps) {
     );
 
     return (
-        <AppLayout title="Katalog Modul Flipbook PDF">
+        <AppLayout title="Katalog Modul Edukasi">
             <Head title="Modul Edukasi" />
 
             <div className="flex flex-col gap-6">
@@ -53,7 +54,7 @@ export default function Index({ modules, posttestGate }: ModulesIndexProps) {
                                 </p>
                                 {posttestGate.state === 'locked_incomplete' && (
                                     <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
-                                        Kerjakan Pre-Test tiap modul sebelum membuka flipbook PDF ({posttestGate.completed_topics}/{posttestGate.total_topics} subbab selesai). Post-Test akhir akan terbuka 3 hari setelah seluruh modul tuntas.
+                                        Kerjakan Pre-Test tiap modul sebelum membuka materi ({posttestGate.completed_topics}/{posttestGate.total_topics} subbab selesai). Post-Test akhir akan terbuka 3 hari setelah seluruh modul tuntas.
                                     </p>
                                 )}
                                 {posttestGate.state === 'waiting_delay' && (
@@ -89,7 +90,7 @@ export default function Index({ modules, posttestGate }: ModulesIndexProps) {
                     <EmptyState
                         icon={<BookOpenIcon className="size-8" />}
                         title="Belum ada modul pembelajaran"
-                        description="Modul flipbook PDF akan tampil di halaman ini setelah diunggah oleh pengelola."
+                        description="Modul akan tampil di sini setelah dipublikasikan oleh pengelola."
                     />
                 ) : (
                     <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -110,7 +111,8 @@ export default function Index({ modules, posttestGate }: ModulesIndexProps) {
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <Badge color="primary">Modul {mod.module_number}</Badge>
-                                                <Badge color="gray">{mod.pdf_count} Flipbook PDF</Badge>
+                                                {mod.pptx_count > 0 && <Badge color="info">{mod.pptx_count} PowerPoint</Badge>}
+                                                {mod.pdf_count > 0 && <Badge color="gray">{mod.pdf_count} Flipbook PDF</Badge>}
                                                 {mod.all_topics_done ? (
                                                     <Badge color="success">Tuntas</Badge>
                                                 ) : mod.has_pretest ? (

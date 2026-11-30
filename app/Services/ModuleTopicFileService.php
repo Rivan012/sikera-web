@@ -8,11 +8,13 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class ModuleTopicPdfService
+class ModuleTopicFileService
 {
     public const DISK = 'local';
 
     public const DIRECTORY = 'module-topics';
+
+    public const PPTX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
     /**
      * Simpan berkas PDF subbab ke disk privat.
@@ -34,6 +36,27 @@ class ModuleTopicPdfService
             'pdf_original_name' => Str::limit($originalName, 255, ''),
             'pdf_size' => (int) ($file->getSize() ?: 0),
         ];
+    }
+
+    public function storePptx(UploadedFile $file): string
+    {
+        $path = $file->store(self::DIRECTORY, self::DISK);
+        abort_if($path === false, 500, 'Berkas PowerPoint gagal disimpan.');
+
+        return $path;
+    }
+
+    public function downloadPptx(ModuleTopic $topic): BinaryFileResponse
+    {
+        abort_unless($this->exists($topic->pptx_path), 404, 'Berkas PowerPoint materi tidak ditemukan.');
+
+        $name = Str::slug($topic->title) ?: 'materi-subbab-'.$topic->id;
+
+        return response()->download(Storage::disk(self::DISK)->path($topic->pptx_path), Str::limit($name, 120, '').'.pptx', [
+            'Content-Type' => self::PPTX_CONTENT_TYPE,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+        ]);
     }
 
     public function delete(?string $path): void
