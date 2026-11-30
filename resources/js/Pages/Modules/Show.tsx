@@ -14,7 +14,6 @@ interface ShowTopicItem {
     topic_code: string;
     title: string;
     has_pdf: boolean;
-    has_pptx: boolean;
     pdf_size_label: string | null;
     has_video: boolean;
     is_completed: boolean;
@@ -31,7 +30,6 @@ interface ModuleShowProps {
         estimated_time: string | number | null;
         topics_count: number;
         pdf_count: number;
-        pptx_count: number;
     };
     topics: ShowTopicItem[];
     allTopicsDone: boolean;
@@ -68,8 +66,7 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                     <CardContent className="flex flex-col gap-4 p-5 sm:p-6">
                         <div className="flex flex-wrap items-center gap-2">
                             <Badge color="primary">Modul {module.module_number}</Badge>
-                            {module.pptx_count > 0 && <Badge color="info">{module.pptx_count} PowerPoint</Badge>}
-                            {module.pdf_count > 0 && <Badge color="gray">{module.pdf_count} Flipbook PDF</Badge>}
+                            <Badge color="gray">{module.pdf_count} Flipbook PDF</Badge>
                             {allTopicsDone && <Badge color="success">Seluruh Subbab Tuntas</Badge>}
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                                 <ClockIcon className="size-3.5" />
@@ -103,7 +100,7 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                     <h2 className="mb-3 text-base font-bold text-slate-900 dark:text-white">Daftar Subbab Materi</h2>
 
                     {topics.length === 0 ? (
-                        <EmptyState title="Belum ada subbab" description="Materi untuk modul ini belum ditambahkan." />
+                        <EmptyState title="Belum ada subbab" description="Subbab PDF untuk modul ini belum diunggah." />
                     ) : (
                         <div className="flex flex-col gap-3">
                             {topics.map((topic) => (
@@ -115,9 +112,7 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                                         <div className="min-w-0">
                                             <h3 className="text-sm font-bold text-slate-900 sm:text-base dark:text-white">{topic.title}</h3>
                                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                                {topic.has_pptx ? (
-                                                    <Badge color="info" size="sm">PowerPoint</Badge>
-                                                ) : topic.has_pdf ? (
+                                                {topic.has_pdf ? (
                                                     <Badge color="info" size="sm">
                                                         Flipbook PDF {topic.pdf_size_label ? `(${topic.pdf_size_label})` : ''}
                                                     </Badge>
@@ -125,7 +120,7 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                                                     <Badge color="gray" size="sm">Teks Materi</Badge>
                                                 )}
                                                 {topic.has_video && (
-                                                    <Badge color="info" size="sm">{topic.has_pdf || topic.has_pptx ? 'Video Pendamping' : 'Video YouTube'}</Badge>
+                                                    <Badge color="info" size="sm">{topic.has_pdf ? 'Video Pendamping' : 'Video YouTube'}</Badge>
                                                 )}
                                                 {topic.is_completed && <Badge color="success" size="sm">Sudah Dibaca</Badge>}
                                             </div>
@@ -140,7 +135,7 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                                         })}
                                     >
                                         {topic.is_completed ? <CheckIcon /> : <BookOpenIcon />}
-                                        {topic.is_completed ? 'Baca Ulang' : 'Buka Materi'}
+                                        {topic.is_completed ? 'Baca Ulang' : 'Buka Flipbook'}
                                     </Link>
                                 </Card>
                             ))}

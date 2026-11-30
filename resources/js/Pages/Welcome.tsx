@@ -10,7 +10,6 @@ interface WelcomeTopic {
     title: string;
     has_video: boolean;
     has_pdf: boolean;
-    has_pptx: boolean;
 }
 
 interface WelcomeModule {
@@ -105,7 +104,7 @@ export default function Welcome({
                                 href="#silabus"
                                 className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink-body hover:bg-parchment hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 dark:text-night-body dark:hover:bg-night-surface dark:hover:text-night-ink dark:focus-visible:outline-pine-300"
                             >
-                                Silabus Modul
+                                Silabus Flipbook
                             </a>
                             <a
                                 href="#referensi-klinis"
@@ -192,7 +191,7 @@ export default function Welcome({
                                 </h1>
 
                                 <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-body sm:text-lg dark:text-night-body">
-                                    SIKERA mendampingi mahasiswa lintas kampus di Bengkulu mempelajari anatomi reproduksi, pencatatan siklus menstruasi berbasis FIGO &amp; PBAC, perlindungan hukum UU TPKS, hingga evaluasi pembelajaran terstruktur dengan materi presentasi dan flipbook.
+                                    SIKERA mendampingi mahasiswa lintas kampus di Bengkulu mempelajari anatomi reproduksi, pencatatan siklus menstruasi berbasis FIGO &amp; PBAC, perlindungan hukum UU TPKS, hingga evaluasi pembelajaran terstruktur dalam format flipbook PDF interaktif.
                                 </p>
 
                                 <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -202,7 +201,7 @@ export default function Welcome({
                                             className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-pine-700 px-5 py-3 text-sm font-semibold text-white hover:bg-pine-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 dark:bg-pine-400 dark:text-pine-950 dark:hover:bg-pine-300"
                                         >
                                             <BookOpenIcon className="size-4" />
-                                            Lanjutkan Modul
+                                            Lanjutkan Modul Flipbook
                                         </Link>
                                     ) : (
                                         <>
@@ -228,7 +227,7 @@ export default function Welcome({
                                         <dd className="mt-1 font-editorial text-2xl font-bold sm:text-3xl">{modules.length || 4}</dd>
                                     </div>
                                     <div>
-                                        <dt className="text-xs font-semibold text-ink-subtle dark:text-night-body">Subbab Materi</dt>
+                                        <dt className="text-xs font-semibold text-ink-subtle dark:text-night-body">Subbab PDF</dt>
                                         <dd className="mt-1 font-editorial text-2xl font-bold sm:text-3xl">{totalTopicsCount || 16}</dd>
                                     </div>
                                     <div>
@@ -259,7 +258,7 @@ export default function Welcome({
                                         <div>
                                             <p className="text-sm font-bold">Pre-Test Sebelum Materi Tiap Modul</p>
                                             <p className="mt-0.5 text-xs leading-relaxed text-ink-body dark:text-night-body">
-                                                Setiap modul diawali kuesioner Pre-Test terfokus untuk memetakan pemahaman awal sebelum materi dibuka.
+                                                Setiap modul diawali kuesioner Pre-Test terfokus untuk memetakan pemahaman awal sebelum flipbook PDF dibuka.
                                             </p>
                                         </div>
                                     </li>
@@ -268,7 +267,7 @@ export default function Welcome({
                                             02
                                         </span>
                                         <div>
-                                            <p className="text-sm font-bold">Materi Modul &amp; Instrumen Mandiri</p>
+                                            <p className="text-sm font-bold">Eksplorasi Flipbook PDF &amp; Instrumen Mandiri</p>
                                             <p className="mt-0.5 text-xs leading-relaxed text-ink-body dark:text-night-body">
                                                 Pelajari seluruh subbab modul secara berurutan disertai kalkulator siklus haid, skor dismenore WaLIDD, dan IMT.
                                             </p>
@@ -304,7 +303,7 @@ export default function Welcome({
                                     Kurikulum Terstruktur
                                 </span>
                                 <h2 className="mt-1 font-editorial text-2xl font-bold sm:text-3xl">
-                                    Penjelajah Silabus &amp; Subbab Materi
+                                    Penjelajah Silabus &amp; Subbab Flipbook PDF
                                 </h2>
                                 <p className="mt-2 text-sm leading-relaxed text-ink-body dark:text-night-body">
                                     Pilih nomor modul untuk melihat cakupan subbab materi yang telah dikurasi bersama tim akademik kesehatan reproduksi.
@@ -393,7 +392,7 @@ export default function Welcome({
                                                             <span className="font-medium">{topic.title}</span>
                                                         </div>
                                                         <span className="shrink-0 text-xs font-semibold text-pine-700 dark:text-pine-300">
-                                                            {topic.has_pptx ? 'PowerPoint' : topic.has_pdf ? 'Flipbook PDF' : 'Ringkasan'}
+                                                            {topic.has_pdf ? 'Flipbook PDF' : 'Ringkasan'}
                                                         </span>
                                                     </li>
                                                 ))}
@@ -402,7 +401,7 @@ export default function Welcome({
                                             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 dark:border-night-rule">
                                                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-subtle dark:text-night-body">
                                                     <CheckIcon className="size-4 text-pine-700 dark:text-pine-300" />
-                                                    Diawali Pre-Test Modul {activeModule.number} sebelum membuka materi
+                                                    Diawali Pre-Test Modul {activeModule.number} sebelum membuka flipbook
                                                 </span>
                                                 <Link
                                                     href={auth.user ? `/modules/${activeModule.id}` : '/login'}
@@ -554,7 +553,7 @@ export default function Welcome({
                 <footer className="border-t border-rule bg-paper py-8 dark:border-night-rule dark:bg-night">
                     <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 text-xs text-ink-subtle sm:flex-row sm:px-6 lg:px-8 dark:text-night-body">
                         <p className="font-medium">SIKERA &middot; Sistem Informasi Kesehatan Reproduksi Remaja Universitas Bengkulu</p>
-                        <p>Edukasi ilmiah dan evaluasi N-Gain lintas kampus</p>
+                        <p>Edukasi ilmiah, flipbook PDF, dan evaluasi N-Gain lintas kampus</p>
                     </div>
                 </footer>
             </div>

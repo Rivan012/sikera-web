@@ -34,7 +34,6 @@ interface AdminTopicItem {
     title: string;
     youtube_video_id: string | null;
     has_pdf: boolean;
-    has_pptx: boolean;
     pdf_original_name: string | null;
     pdf_size_label: string | null;
 }
@@ -54,7 +53,7 @@ interface AdminModuleRow {
 interface AdminModulesProps {
     modules: AdminModuleRow[];
     totalTopics: number;
-    fileTopicsCount: number;
+    pdfTopicsCount: number;
     nextModuleNumber: number;
 }
 
@@ -66,12 +65,12 @@ const BANNER_THEMES = [
     { value: 'indigo', label: 'Biru Indigo' },
 ] as const;
 
-type MaterialType = 'pptx' | 'video';
+type MaterialType = 'pdf' | 'video';
 
-function selectedMaterial<T extends { material_type: MaterialType; youtube_video_id: string; pptx_file: File | null }>(data: T): T {
+function selectedMaterial<T extends { material_type: MaterialType; youtube_video_id: string; pdf_file: File | null }>(data: T): T {
     return {
         ...data,
-        pptx_file: data.material_type === 'pptx' ? data.pptx_file : null,
+        pdf_file: data.material_type === 'pdf' ? data.pdf_file : null,
         youtube_video_id: data.material_type === 'video' ? data.youtube_video_id : '',
     };
 }
@@ -79,22 +78,22 @@ function selectedMaterial<T extends { material_type: MaterialType; youtube_video
 interface MaterialUploadProps {
     id: string;
     type: MaterialType;
-    pptxRequired: boolean;
+    pdfRequired: boolean;
     youtubeUrl: string;
     error?: string;
     onTypeChange: (type: MaterialType) => void;
-    onPptxChange: (file: File | null) => void;
+    onPdfChange: (file: File | null) => void;
     onYoutubeUrlChange: (url: string) => void;
 }
 
 function MaterialUpload({
     id,
     type,
-    pptxRequired,
+    pdfRequired,
     youtubeUrl,
     error,
     onTypeChange,
-    onPptxChange,
+    onPdfChange,
     onYoutubeUrlChange,
 }: MaterialUploadProps) {
     return (
@@ -104,26 +103,26 @@ function MaterialUpload({
                 <Select
                     id={id + '-type'}
                     value={type}
-                    onChange={(event) => onTypeChange(event.target.value === 'video' ? 'video' : 'pptx')}
+                    onChange={(event) => onTypeChange(event.target.value === 'video' ? 'video' : 'pdf')}
                 >
-                    <option value="pptx">PowerPoint (.pptx)</option>
+                    <option value="pdf">PDF</option>
                     <option value="video">Video YouTube</option>
                 </Select>
             </div>
             <div className="flex flex-col gap-1">
-                {type === 'pptx' ? (
+                {type === 'pdf' ? (
                     <>
-                        <Label htmlFor={id + '-pptx'}>Berkas PowerPoint (maks. 100 MB){pptxRequired ? ' *' : ''}</Label>
+                        <Label htmlFor={id + '-pdf'}>Berkas PDF (Maks 20 MB){pdfRequired ? ' *' : ''}</Label>
                         <Input
-                            key="pptx"
-                            id={id + '-pptx'}
-                            name="pptx_file"
+                            key="pdf"
+                            id={id + '-pdf'}
+                            name="pdf_file"
                             type="file"
-                            accept="application/vnd.openxmlformats-officedocument.presentationml.presentation,.pptx"
-                            required={pptxRequired}
+                            accept="application/pdf,.pdf"
+                            required={pdfRequired}
                             aria-invalid={Boolean(error)}
                             aria-describedby={error ? id + '-error' : undefined}
-                            onChange={(event) => onPptxChange(event.target.files?.[0] ?? null)}
+                            onChange={(event) => onPdfChange(event.target.files?.[0] ?? null)}
                         />
                     </>
                 ) : (
@@ -148,7 +147,7 @@ function MaterialUpload({
     );
 }
 
-export default function Index({ modules, totalTopics, fileTopicsCount, nextModuleNumber }: AdminModulesProps) {
+export default function Index({ modules, totalTopics, pdfTopicsCount, nextModuleNumber }: AdminModulesProps) {
     const [createOpen, setCreateOpen] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
     const [addTopicModule, setAddTopicModule] = useState<AdminModuleRow | null>(null);
@@ -170,16 +169,16 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
         topic_code: `${nextModuleNumber}.1`,
         topic_title: '',
         youtube_video_id: '',
-        material_type: 'pptx' as MaterialType,
-        pptx_file: null as File | null,
+        material_type: 'pdf' as MaterialType,
+        pdf_file: null as File | null,
     });
 
     const addTopicForm = useForm({
         topic_code: '',
         title: '',
         youtube_video_id: '',
-        material_type: 'pptx' as MaterialType,
-        pptx_file: null as File | null,
+        material_type: 'pdf' as MaterialType,
+        pdf_file: null as File | null,
     });
 
     const editTopicForm = useForm({
@@ -187,8 +186,8 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
         topic_code: '',
         title: '',
         youtube_video_id: '',
-        material_type: 'pptx' as MaterialType,
-        pptx_file: null as File | null,
+        material_type: 'pdf' as MaterialType,
+        pdf_file: null as File | null,
     });
 
     const importForm = useForm({
@@ -205,8 +204,8 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
             topic_code: `${mod.module_number}.${mod.topics.length + 1}`,
             title: '',
             youtube_video_id: '',
-            material_type: 'pptx',
-            pptx_file: null,
+            material_type: 'pdf',
+            pdf_file: null,
         });
     };
 
@@ -218,8 +217,8 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
             topic_code: topic.topic_code,
             title: topic.title,
             youtube_video_id: topic.youtube_video_id ? `https://www.youtube.com/watch?v=${topic.youtube_video_id}` : '',
-            material_type: !topic.has_pdf && !topic.has_pptx && topic.youtube_video_id ? 'video' : 'pptx',
-            pptx_file: null,
+            material_type: !topic.has_pdf && topic.youtube_video_id ? 'video' : 'pdf',
+            pdf_file: null,
         });
     };
 
@@ -332,8 +331,8 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                         <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{totalTopics}</p>
                     </Card>
                     <Card size="sm">
-                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Subbab dengan Berkas Materi</p>
-                        <p className="mt-1 text-2xl font-bold text-teal-700 dark:text-teal-300">{fileTopicsCount}</p>
+                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Subbab Berkas PDF Flipbook</p>
+                        <p className="mt-1 text-2xl font-bold text-teal-700 dark:text-teal-300">{pdfTopicsCount}</p>
                     </Card>
                 </div>
 
@@ -341,7 +340,7 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                     <EmptyState
                         icon={<BookOpenIcon className="size-8" />}
                         title="Belum ada modul edukasi"
-                        description="Tambahkan modul pertama beserta materi PowerPoint atau video YouTube."
+                        description="Tambahkan modul pertama beserta materi PDF atau video YouTube."
                         action={
                             <Button size="sm" onClick={() => setCreateOpen(true)}>
                                 <PlusIcon />
@@ -407,9 +406,7 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                                                         <span className="font-semibold text-slate-900 dark:text-white">{tp.title}</span>
                                                     </div>
                                                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                                                        {tp.has_pptx ? (
-                                                            <Badge color="success" size="sm">PowerPoint (.pptx)</Badge>
-                                                        ) : tp.has_pdf ? (
+                                                        {tp.has_pdf ? (
                                                             <Badge color="success" size="sm">
                                                                 PDF: {tp.pdf_original_name || 'Tersedia'} {tp.pdf_size_label ? `(${tp.pdf_size_label})` : ''}
                                                             </Badge>
@@ -461,7 +458,7 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                     <DialogHeader>
                         <DialogTitle>Buat Modul Baru</DialogTitle>
                         <DialogDescription>
-                            Sertakan berkas PowerPoint atau tautan video YouTube untuk subbab pertama.
+                            Sertakan PDF atau tautan video YouTube untuk subbab pertama.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -615,14 +612,14 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                                 <MaterialUpload
                                     id="m-material"
                                     type={createForm.data.material_type}
-                                    pptxRequired={true}
+                                    pdfRequired={true}
                                     youtubeUrl={createForm.data.youtube_video_id}
-                                    error={createForm.data.material_type === 'pptx' ? createForm.errors.pptx_file : createForm.errors.youtube_video_id}
+                                    error={createForm.data.material_type === 'pdf' ? createForm.errors.pdf_file : createForm.errors.youtube_video_id}
                                     onTypeChange={(type) => {
-                                        createForm.clearErrors('pptx_file', 'youtube_video_id');
-                                        createForm.setData((data) => ({ ...data, material_type: type, pptx_file: null }));
+                                        createForm.clearErrors('pdf_file', 'youtube_video_id');
+                                        createForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
                                     }}
-                                    onPptxChange={(file) => createForm.setData('pptx_file', file)}
+                                    onPdfChange={(file) => createForm.setData('pdf_file', file)}
                                     onYoutubeUrlChange={(url) => createForm.setData('youtube_video_id', url)}
                                 />
                             </div>
@@ -645,7 +642,7 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                     <DialogHeader>
                         <DialogTitle>Tambah Subbab ke Modul {addTopicModule?.module_number}</DialogTitle>
                         <DialogDescription>
-                            Unggah PPTX atau masukkan tautan video YouTube.
+                            Unggah PDF atau masukkan tautan video YouTube.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -676,14 +673,14 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                         <MaterialUpload
                             id="at-material"
                             type={addTopicForm.data.material_type}
-                            pptxRequired={true}
+                            pdfRequired={true}
                             youtubeUrl={addTopicForm.data.youtube_video_id}
-                            error={addTopicForm.data.material_type === 'pptx' ? addTopicForm.errors.pptx_file : addTopicForm.errors.youtube_video_id}
+                            error={addTopicForm.data.material_type === 'pdf' ? addTopicForm.errors.pdf_file : addTopicForm.errors.youtube_video_id}
                             onTypeChange={(type) => {
-                                addTopicForm.clearErrors('pptx_file', 'youtube_video_id');
-                                addTopicForm.setData((data) => ({ ...data, material_type: type, pptx_file: null }));
+                                addTopicForm.clearErrors('pdf_file', 'youtube_video_id');
+                                addTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
                             }}
-                            onPptxChange={(file) => addTopicForm.setData('pptx_file', file)}
+                            onPdfChange={(file) => addTopicForm.setData('pdf_file', file)}
                             onYoutubeUrlChange={(url) => addTopicForm.setData('youtube_video_id', url)}
                         />
 
@@ -704,7 +701,7 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                     <DialogHeader>
                         <DialogTitle>Edit Subbab {editingTopic?.topic.topic_code}</DialogTitle>
                         <DialogDescription>
-                            Unggah PPTX untuk mengganti berkas materi. Kosongkan kolom berkas untuk mempertahankan materi yang sudah ada.
+                            Pilih jenis materi. Untuk mempertahankan PDF yang sudah ada, kosongkan kolom berkas.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -735,14 +732,14 @@ export default function Index({ modules, totalTopics, fileTopicsCount, nextModul
                         <MaterialUpload
                             id="et-material"
                             type={editTopicForm.data.material_type}
-                            pptxRequired={Boolean(editingTopic && !editingTopic.topic.has_pdf && !editingTopic.topic.has_pptx && editingTopic.topic.youtube_video_id)}
+                            pdfRequired={Boolean(editingTopic && !editingTopic.topic.has_pdf && editingTopic.topic.youtube_video_id)}
                             youtubeUrl={editTopicForm.data.youtube_video_id}
-                            error={editTopicForm.data.material_type === 'pptx' ? editTopicForm.errors.pptx_file : editTopicForm.errors.youtube_video_id}
+                            error={editTopicForm.data.material_type === 'pdf' ? editTopicForm.errors.pdf_file : editTopicForm.errors.youtube_video_id}
                             onTypeChange={(type) => {
-                                editTopicForm.clearErrors('pptx_file', 'youtube_video_id');
-                                editTopicForm.setData((data) => ({ ...data, material_type: type, pptx_file: null }));
+                                editTopicForm.clearErrors('pdf_file', 'youtube_video_id');
+                                editTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
                             }}
-                            onPptxChange={(file) => editTopicForm.setData('pptx_file', file)}
+                            onPdfChange={(file) => editTopicForm.setData('pdf_file', file)}
                             onYoutubeUrlChange={(url) => editTopicForm.setData('youtube_video_id', url)}
                         />
 

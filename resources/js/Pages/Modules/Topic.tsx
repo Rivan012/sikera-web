@@ -39,7 +39,6 @@ interface ModuleTopicPageProps {
     nextTopic: TopicNavItem | null;
     hasPdfFile: boolean;
     pdfUrl: string | null;
-    pptxUrl: string | null;
     posttestGate: PosttestGate;
 }
 
@@ -51,7 +50,6 @@ export default function Topic({
     nextTopic,
     hasPdfFile,
     pdfUrl,
-    pptxUrl,
     posttestGate,
 }: ModuleTopicPageProps) {
     return (
@@ -114,22 +112,7 @@ export default function Topic({
                     </CardContent>
                 </Card>
 
-                {pptxUrl ? (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base">Presentasi PowerPoint</CardTitle>
-                        </CardHeader>
-                        <CardContent className="flex flex-col items-start gap-3">
-                            <p className="text-sm text-slate-600 dark:text-slate-300">
-                                Unduh dan buka di Microsoft PowerPoint untuk melihat slide dan memutar video yang tertanam.
-                            </p>
-                            <a href={pptxUrl} className={buttonVariants({ variant: 'default' })}>
-                                <DownloadIcon />
-                                Unduh PowerPoint (.pptx)
-                            </a>
-                        </CardContent>
-                    </Card>
-                ) : hasPdfFile && pdfUrl ? (
+                {hasPdfFile && pdfUrl ? (
                     <Suspense
                         fallback={
                             <div className="flex min-h-96 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
@@ -162,7 +145,7 @@ export default function Topic({
                 {topic.youtube_video_id && (
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-base">{hasPdfFile || pptxUrl || topic.content_html ? "Video Penjelasan Pendamping" : "Video Materi"}</CardTitle>
+                            <CardTitle className="text-base">{hasPdfFile || topic.content_html ? "Video Penjelasan Pendamping" : "Video Materi"}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <div className="aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 dark:border-slate-700">

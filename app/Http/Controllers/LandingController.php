@@ -20,7 +20,7 @@ class LandingController extends Controller
         try {
             $moduleModels = EducationalModule::query()
                 ->select(['id', 'module_number', 'title', 'subtitle', 'description', 'estimated_time'])
-                ->with(['topics:id,educational_module_id,topic_code,title,order_index,youtube_video_id,pdf_path,pptx_path'])
+                ->with(['topics:id,educational_module_id,topic_code,title,order_index,youtube_video_id,pdf_path'])
                 ->orderBy('module_number')
                 ->get();
 
@@ -32,7 +32,6 @@ class LandingController extends Controller
                         'title' => $this->sanitizeCopy($topic->title),
                         'has_video' => filled($topic->youtube_video_id),
                         'has_pdf' => $topic->hasPdf(),
-                        'has_pptx' => $topic->hasPptx(),
                     ];
                 }
 

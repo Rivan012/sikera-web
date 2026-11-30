@@ -12,7 +12,7 @@ use App\Services\EvaluationEligibilityService;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
-use App\Services\ModuleTopicFileService;
+use App\Services\ModuleTopicPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -303,17 +303,11 @@ class ModuleController extends Controller
                     'id' => $topic->id,
                     'topic_code' => $topic->topic_code,
                     'title' => $topic->title,
-                    'format' => match (true) {
-                        $topic->hasPptx() => 'pptx',
-                        $topic->hasPdf() => 'pdf_flipbook',
-                        default => 'html',
-                    },
+                    'format' => $topic->hasPdf() ? 'pdf_flipbook' : 'html',
                     'has_pdf' => $topic->hasPdf(),
                     'pdf_url' => $topic->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$topic->id}/pdf") : null,
                     'pdf_original_name' => $topic->pdf_original_name,
                     'pdf_size' => $topic->pdf_size,
-                    'has_pptx' => $topic->hasPptx(),
-                    'pptx_url' => $topic->hasPptx() ? route('api.modules.topic.pptx', [$module->id, $topic->id]) : null,
                     'youtube_video_id' => $topic->youtube_video_id,
                     'youtube_embed_url' => $topic->youtube_video_id ? "https://www.youtube.com/embed/{$topic->youtube_video_id}" : null,
                     'content_html' => $topic->content_html,
@@ -334,14 +328,13 @@ class ModuleController extends Controller
     }
 
     /**
-     * Akses berkas materi subbab setelah Pre-Test.
+     * Streaming Berkas PDF Submateri (Flipbook Mobile / Web)
      */
-    public function streamTopicFile(
+    public function streamTopicPdf(
         Request $request,
         int $moduleId,
         int $topicId,
-        ModuleTopicFileService $fileService,
-        string $format = 'pdf'
+        ModuleTopicPdfService $pdfService
     ) {
         $user = $request->user();
         $module = EducationalModule::findOrFail($moduleId);
@@ -366,18 +359,14 @@ class ModuleController extends Controller
             }
         }
 
-        if ($format === 'pptx') {
-            return $fileService->downloadPptx($topic);
-        }
-
-        if (! $fileService->exists($topic->pdf_path)) {
+        if (! $pdfService->exists($topic->pdf_path)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Berkas PDF subbab belum tersedia.',
             ], 404);
         }
 
-        return $fileService->streamResponse($topic, allowCors: true);
+        return $pdfService->streamResponse($topic, allowCors: true);
     }
 
     /**
@@ -416,7 +405,7 @@ class ModuleController extends Controller
     /**
      * Hapus Modul Edukasi (Khusus Admin)
      */
-    public function destroy(Request $request, $id, ModuleTopicFileService $fileService)
+    public function destroy(Request $request, $id, ModuleTopicPdfService $pdfService)
     {
         $user = $request->user();
 
@@ -427,7 +416,7 @@ class ModuleController extends Controller
             ], 403);
         }
 
-        $module = EducationalModule::with('topics:id,educational_module_id,pdf_path,pptx_path')->find($id);
+        $module = EducationalModule::with('topics:id,educational_module_id,pdf_path')->find($id);
 
         if (! $module) {
             return response()->json([
@@ -438,6 +427,7 @@ class ModuleController extends Controller
 
         $moduleNumber = $module->module_number;
         $title = $module->title;
+        $pdfPaths = $module->topics->pluck('pdf_path')->filter()->all();
 
         // Bersihkan soal kuesioner Pre-Test terkait modul ini (bank soal Post-Test umum tetap dipertahankan)
         TestQuestion::preTest()->where('module_target', $moduleNumber)->delete();
@@ -445,9 +435,8 @@ class ModuleController extends Controller
         // Hapus modul (module_topics dan module_progress otomatis terhapus via foreign key cascade)
         $module->delete();
 
-        foreach ($module->topics as $topic) {
-            $fileService->delete($topic->pdf_path);
-            $fileService->delete($topic->pptx_path);
+        foreach ($pdfPaths as $path) {
+            $pdfService->delete($path);
         }
 
         return response()->json([
