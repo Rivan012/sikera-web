@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,6 +33,7 @@ interface AdminTopicItem {
     topic_code: string;
     title: string;
     youtube_video_id: string | null;
+    material_description: string | null;
     has_pdf: boolean;
     pdf_original_name: string | null;
     pdf_size_label: string | null;
@@ -67,83 +68,177 @@ const BANNER_THEMES = [
 
 type MaterialType = 'pdf' | 'video';
 
-function selectedMaterial<T extends { material_type: MaterialType; youtube_video_id: string; pdf_file: File | null }>(data: T): T {
+function selectedMaterial<T extends { material_type: MaterialType; youtube_video_id: string; material_description: string; pdf_file: File | null }>(data: T): T {
     return {
         ...data,
         pdf_file: data.material_type === 'pdf' ? data.pdf_file : null,
         youtube_video_id: data.material_type === 'video' ? data.youtube_video_id : '',
+        material_description: data.material_type === 'video' ? data.material_description : '',
     };
 }
 
 interface MaterialUploadProps {
     id: string;
     type: MaterialType;
+    layout?: 'grid' | 'stack';
     pdfRequired: boolean;
     youtubeUrl: string;
+    description: string;
     error?: string;
+    descriptionError?: string;
     onTypeChange: (type: MaterialType) => void;
     onPdfChange: (file: File | null) => void;
     onYoutubeUrlChange: (url: string) => void;
+    onDescriptionChange: (description: string) => void;
 }
 
 function MaterialUpload({
     id,
     type,
+    layout = 'stack',
     pdfRequired,
     youtubeUrl,
+    description,
     error,
+    descriptionError,
     onTypeChange,
     onPdfChange,
     onYoutubeUrlChange,
+    onDescriptionChange,
 }: MaterialUploadProps) {
+    const [descriptionExpanded, setDescriptionExpanded] = useState(() => Boolean(description.trim() || descriptionError));
+    const focusTarget = useRef<string | null>(null);
+    const descriptionInputId = `${id}-description`;
+    const addDescriptionBtnId = `${id}-add-description`;
+    const showDescriptionField = descriptionExpanded || Boolean(description.trim() || descriptionError);
+
+    useEffect(() => {
+        if (focusTarget.current) {
+            document.getElementById(focusTarget.current)?.focus();
+            focusTarget.current = null;
+        }
+    }, [showDescriptionField]);
+
+    const handleAddDescription = () => {
+        focusTarget.current = descriptionInputId;
+        setDescriptionExpanded(true);
+    };
+
+    const handleRemoveDescription = () => {
+        focusTarget.current = addDescriptionBtnId;
+        onDescriptionChange('');
+        setDescriptionExpanded(false);
+    };
+
     return (
-        <>
-            <div className="flex flex-col gap-1">
-                <Label htmlFor={id + '-type'}>Jenis Materi</Label>
-                <Select
-                    id={id + '-type'}
-                    value={type}
-                    onChange={(event) => onTypeChange(event.target.value === 'video' ? 'video' : 'pdf')}
-                >
-                    <option value="pdf">PDF</option>
-                    <option value="video">Video YouTube</option>
-                </Select>
+        <div className="flex flex-col gap-3">
+            <div className={layout === 'grid' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-3'}>
+                <div className="flex flex-col gap-1">
+                    <Label htmlFor={id + '-type'}>Jenis Materi</Label>
+                    <Select
+                        id={id + '-type'}
+                        value={type}
+                        onChange={(event) => onTypeChange(event.target.value === 'video' ? 'video' : 'pdf')}
+                    >
+                        <option value="pdf">PDF</option>
+                        <option value="video">Video YouTube</option>
+                    </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                    {type === 'pdf' ? (
+                        <>
+                            <Label htmlFor={id + '-pdf'}>Berkas PDF (Maks 20 MB){pdfRequired ? ' *' : ''}</Label>
+                            <Input
+                                key="pdf"
+                                id={id + '-pdf'}
+                                name="pdf_file"
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                required={pdfRequired}
+                                aria-invalid={Boolean(error)}
+                                aria-describedby={error ? id + '-error' : undefined}
+                                onChange={(event) => onPdfChange(event.target.files?.[0] ?? null)}
+                            />
+                        </>
+                    ) : (
+                        <>
+                            <Label htmlFor={id + '-youtube'}>Tautan Video YouTube *</Label>
+                            <Input
+                                key="youtube"
+                                id={id + '-youtube'}
+                                name="youtube_video_id"
+                                type="url"
+                                required
+                                value={youtubeUrl}
+                                aria-invalid={Boolean(error)}
+                                aria-describedby={error ? id + '-error' : undefined}
+                                onChange={(event) => onYoutubeUrlChange(event.target.value)}
+                            />
+                        </>
+                    )}
+                    <FieldError id={id + '-error'} message={error} />
+                </div>
             </div>
-            <div className="flex flex-col gap-1">
-                {type === 'pdf' ? (
-                    <>
-                        <Label htmlFor={id + '-pdf'}>Berkas PDF (Maks 20 MB){pdfRequired ? ' *' : ''}</Label>
-                        <Input
-                            key="pdf"
-                            id={id + '-pdf'}
-                            name="pdf_file"
-                            type="file"
-                            accept="application/pdf,.pdf"
-                            required={pdfRequired}
-                            aria-invalid={Boolean(error)}
-                            aria-describedby={error ? id + '-error' : undefined}
-                            onChange={(event) => onPdfChange(event.target.files?.[0] ?? null)}
-                        />
-                    </>
-                ) : (
-                    <>
-                        <Label htmlFor={id + '-youtube'}>Tautan Video YouTube *</Label>
-                        <Input
-                            key="youtube"
-                            id={id + '-youtube'}
-                            name="youtube_video_id"
-                            type="url"
-                            required
-                            value={youtubeUrl}
-                            aria-invalid={Boolean(error)}
-                            aria-describedby={error ? id + '-error' : undefined}
-                            onChange={(event) => onYoutubeUrlChange(event.target.value)}
-                        />
-                    </>
-                )}
-                <FieldError id={id + '-error'} message={error} />
-            </div>
-        </>
+
+            {type === 'video' && (
+                <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-900/50">
+                    {showDescriptionField ? (
+                        <>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Label htmlFor={descriptionInputId}>Deskripsi Materi Video (Opsional)</Label>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={handleRemoveDescription}
+                                    className="text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/60 dark:hover:text-rose-200"
+                                >
+                                    <TrashBinIcon />
+                                    Hapus Deskripsi
+                                </Button>
+                            </div>
+                            <Textarea
+                                id={descriptionInputId}
+                                name="material_description"
+                                rows={3}
+                                maxLength={5000}
+                                value={description}
+                                placeholder="Tuliskan ringkasan isi atau poin penting video materi..."
+                                aria-invalid={Boolean(descriptionError)}
+                                aria-describedby={descriptionError ? `${descriptionInputId}-error` : `${descriptionInputId}-hint`}
+                                onChange={(event) => onDescriptionChange(event.target.value)}
+                            />
+                            <p id={`${descriptionInputId}-hint`} className="text-xs text-slate-600 dark:text-slate-300">
+                                Ditampilkan kepada mahasiswa di bawah pemutar video materi.
+                            </p>
+                            <FieldError id={`${descriptionInputId}-error`} message={descriptionError} />
+                        </>
+                    ) : (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                    Deskripsi Materi Video
+                                </p>
+                                <p className="text-xs text-slate-600 dark:text-slate-300">
+                                    Opsional: tambahkan ringkasan atau catatan pembelajaran untuk video ini.
+                                </p>
+                            </div>
+                            <Button
+                                id={addDescriptionBtnId}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={handleAddDescription}
+                                className="w-full shrink-0 sm:w-auto"
+                            >
+                                <PlusIcon />
+                                Tambah Deskripsi Materi
+                            </Button>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -169,6 +264,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         topic_code: `${nextModuleNumber}.1`,
         topic_title: '',
         youtube_video_id: '',
+        material_description: '',
         material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
@@ -177,6 +273,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         topic_code: '',
         title: '',
         youtube_video_id: '',
+        material_description: '',
         material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
@@ -186,6 +283,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         topic_code: '',
         title: '',
         youtube_video_id: '',
+        material_description: '',
         material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
@@ -204,6 +302,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             topic_code: `${mod.module_number}.${mod.topics.length + 1}`,
             title: '',
             youtube_video_id: '',
+            material_description: '',
             material_type: 'pdf',
             pdf_file: null,
         });
@@ -217,6 +316,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             topic_code: topic.topic_code,
             title: topic.title,
             youtube_video_id: topic.youtube_video_id ? `https://www.youtube.com/watch?v=${topic.youtube_video_id}` : '',
+            material_description: topic.material_description ?? '',
             material_type: !topic.has_pdf && topic.youtube_video_id ? 'video' : 'pdf',
             pdf_file: null,
         });
@@ -417,6 +517,11 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                                             <Badge color="info" size="sm">Video YouTube</Badge>
                                                         )}
                                                     </div>
+                                                    {tp.material_description && (
+                                                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                                            {tp.material_description}
+                                                        </p>
+                                                    )}
                                                 </div>
 
                                                 <div className="flex shrink-0 items-center gap-1.5">
@@ -608,21 +713,24 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <MaterialUpload
-                                    id="m-material"
-                                    type={createForm.data.material_type}
-                                    pdfRequired={true}
-                                    youtubeUrl={createForm.data.youtube_video_id}
-                                    error={createForm.data.material_type === 'pdf' ? createForm.errors.pdf_file : createForm.errors.youtube_video_id}
-                                    onTypeChange={(type) => {
-                                        createForm.clearErrors('pdf_file', 'youtube_video_id');
-                                        createForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
-                                    }}
-                                    onPdfChange={(file) => createForm.setData('pdf_file', file)}
-                                    onYoutubeUrlChange={(url) => createForm.setData('youtube_video_id', url)}
-                                />
-                            </div>
+                            <MaterialUpload
+                                key={createOpen ? 'create-open' : 'create-closed'}
+                                id="m-material"
+                                layout="grid"
+                                type={createForm.data.material_type}
+                                pdfRequired={true}
+                                youtubeUrl={createForm.data.youtube_video_id}
+                                description={createForm.data.material_description}
+                                error={createForm.data.material_type === 'pdf' ? createForm.errors.pdf_file : createForm.errors.youtube_video_id}
+                                descriptionError={createForm.errors.material_description}
+                                onTypeChange={(type) => {
+                                    createForm.clearErrors('pdf_file', 'youtube_video_id', 'material_description');
+                                    createForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
+                                }}
+                                onPdfChange={(file) => createForm.setData('pdf_file', file)}
+                                onYoutubeUrlChange={(url) => createForm.setData('youtube_video_id', url)}
+                                onDescriptionChange={(desc) => createForm.setData('material_description', desc)}
+                            />
                         </fieldset>
 
                         <DialogFooter>
@@ -671,17 +779,21 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                         </div>
 
                         <MaterialUpload
+                            key={addTopicModule ? `add-${addTopicModule.id}` : 'add-closed'}
                             id="at-material"
                             type={addTopicForm.data.material_type}
                             pdfRequired={true}
                             youtubeUrl={addTopicForm.data.youtube_video_id}
+                            description={addTopicForm.data.material_description}
                             error={addTopicForm.data.material_type === 'pdf' ? addTopicForm.errors.pdf_file : addTopicForm.errors.youtube_video_id}
+                            descriptionError={addTopicForm.errors.material_description}
                             onTypeChange={(type) => {
-                                addTopicForm.clearErrors('pdf_file', 'youtube_video_id');
+                                addTopicForm.clearErrors('pdf_file', 'youtube_video_id', 'material_description');
                                 addTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
                             }}
                             onPdfChange={(file) => addTopicForm.setData('pdf_file', file)}
                             onYoutubeUrlChange={(url) => addTopicForm.setData('youtube_video_id', url)}
+                            onDescriptionChange={(desc) => addTopicForm.setData('material_description', desc)}
                         />
 
                         <DialogFooter>
@@ -730,17 +842,21 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                         </div>
 
                         <MaterialUpload
+                            key={editingTopic ? `edit-${editingTopic.topic.id}` : 'edit-closed'}
                             id="et-material"
                             type={editTopicForm.data.material_type}
                             pdfRequired={Boolean(editingTopic && !editingTopic.topic.has_pdf && editingTopic.topic.youtube_video_id)}
                             youtubeUrl={editTopicForm.data.youtube_video_id}
+                            description={editTopicForm.data.material_description}
                             error={editTopicForm.data.material_type === 'pdf' ? editTopicForm.errors.pdf_file : editTopicForm.errors.youtube_video_id}
+                            descriptionError={editTopicForm.errors.material_description}
                             onTypeChange={(type) => {
-                                editTopicForm.clearErrors('pdf_file', 'youtube_video_id');
+                                editTopicForm.clearErrors('pdf_file', 'youtube_video_id', 'material_description');
                                 editTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
                             }}
                             onPdfChange={(file) => editTopicForm.setData('pdf_file', file)}
                             onYoutubeUrlChange={(url) => editTopicForm.setData('youtube_video_id', url)}
+                            onDescriptionChange={(desc) => editTopicForm.setData('material_description', desc)}
                         />
 
                         <DialogFooter>

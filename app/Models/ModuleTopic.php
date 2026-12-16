@@ -14,6 +14,7 @@ class ModuleTopic extends Model
         'title',
         'content_html',
         'youtube_video_id',
+        'material_description',
         'infographic_url',
         'pdf_path',
         'pdf_original_name',

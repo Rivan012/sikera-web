@@ -158,7 +158,7 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
 
 ### 3.2. Detail Modul & Daftar Submateri
 - **Method & URL**: `GET /api/v1/modules/{id}` *(Auth Required)*
-- Setiap item `topics` memuat `has_pdf`, `pdf_url` (`/api/v1/modules/{id}/topic/{topicId}/pdf`), `pdf_original_name`, `pdf_size`, `is_completed`, dan `is_locked`.
+- Setiap item `topics` memuat `has_video`, `youtube_video_id`, `material_description`, `has_pdf`, `pdf_url` (`/api/v1/modules/{id}/topic/{topicId}/pdf`), `pdf_original_name`, `pdf_size`, `is_completed`, dan `is_locked`.
 
 ### Banner Modul (Publik)
 - **Method & URL**: `GET /api/v1/modules/{id}/banner`
@@ -240,6 +240,7 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
         "pdf_size": 245760,
         "youtube_video_id": "v3F4QW_h32M",
         "youtube_embed_url": "https://www.youtube.com/embed/v3F4QW_h32M",
+        "material_description": "Ringkasan penjelasan materi video anatomi organ reproduksi.",
         "content_html": null
       },
       "points_earned": 10,
@@ -348,6 +349,15 @@ Seluruh endpoint berikut memerlukan token pengguna dengan `role = 'admin'`:
   - `POST /api/v1/admin/posttest-questions` -> Tambah soal Post-Test (`question_text`, `options` atau `option_a..option_d`, `correct_answer`, `explanation`).
   - `PUT /api/v1/admin/posttest-questions/{id}` -> Perbarui soal Post-Test.
   - `DELETE /api/v1/admin/posttest-questions/{id}` -> Hapus soal Post-Test.
+
+### 3.10. Pengelolaan Modul & Materi Subbab (Khusus Admin)
+Seluruh endpoint berikut memerlukan token pengguna dengan `role = 'admin'`:
+- `POST /api/v1/modules` -> Buat modul baru beserta subbab pertama (`module_number`, `title`, `description`, `estimated_time`, `topic_code`, `topic_title`, `material_type` = `pdf` | `video`, `pdf_file` atau `youtube_video_id`, serta opsional `material_description`).
+- `DELETE /api/v1/modules/{id}` -> Hapus modul beserta seluruh subbab dan soal Pre-Test terkait.
+- `POST /api/v1/modules/import` -> Impor modul, subbab, dan soal via file Excel (`.xlsx`/`.xls`).
+- `POST /api/v1/modules/{id}/topics` -> Tambah subbab baru ke modul (`topic_code`, `title`, `material_type` = `pdf` | `video`, `pdf_file` atau `youtube_video_id`, serta opsional `material_description`).
+- `PUT / PATCH /api/v1/modules/{id}/topic/{topicId}` -> Perbarui subbab dan materi (`topic_code`, `title`, `material_type`, `pdf_file` atau `youtube_video_id`, serta `material_description`). Pada `PATCH`, hanya field yang dikirim yang diperbarui (misalnya memperbarui `material_description` saja).
+- `DELETE /api/v1/modules/{id}/topic/{topicId}` -> Hapus subbab materi dari modul terkait.
 
 ---
 

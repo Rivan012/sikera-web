@@ -32,6 +32,7 @@ interface ModuleTopicPageProps {
         pdf_size_label: string | null;
         pdf_version?: string;
         youtube_video_id: string | null;
+        material_description: string | null;
         content_html: string | null;
     };
     allTopics: TopicNavItem[];
@@ -132,7 +133,7 @@ export default function Topic({
                             />
                         </CardContent>
                     </Card>
-                ) : !topic.youtube_video_id && (
+                ) : !topic.youtube_video_id && !topic.material_description && (
                     <Card>
                         <CardContent>
                             <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -147,7 +148,7 @@ export default function Topic({
                         <CardHeader>
                             <CardTitle className="text-base">{hasPdfFile || topic.content_html ? "Video Penjelasan Pendamping" : "Video Materi"}</CardTitle>
                         </CardHeader>
-                        <CardContent>
+                        <CardContent className="flex flex-col gap-4">
                             <div className="aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 dark:border-slate-700">
                                 <iframe
                                     src={`https://www.youtube.com/embed/${topic.youtube_video_id}`}
@@ -160,6 +161,29 @@ export default function Topic({
                                     className="h-full w-full border-0"
                                 />
                             </div>
+                            {topic.material_description && (
+                                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/60">
+                                    <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                        Deskripsi Materi
+                                    </h3>
+                                    <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                                        {topic.material_description}
+                                    </p>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                )}
+
+                {!topic.youtube_video_id && topic.material_description && (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-base">Deskripsi Materi</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                                {topic.material_description}
+                            </p>
                         </CardContent>
                     </Card>
                 )}

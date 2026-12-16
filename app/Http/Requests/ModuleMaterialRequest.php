@@ -15,19 +15,28 @@ abstract class ModuleMaterialRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $merged = [];
+
         $video = $this->input('youtube_video_id');
+        if (is_string($video)) {
+            $input = trim($video);
+            $id = $this->youtubeIdFromUrl($input);
+            if ($id !== null && preg_match(self::YOUTUBE_ID_PATTERN, $id)) {
+                $input = $id;
+            }
 
-        if (! is_string($video)) {
-            return;
+            $merged['youtube_video_id'] = $input === '' ? null : $input;
         }
 
-        $input = trim($video);
-        $id = $this->youtubeIdFromUrl($input);
-        if ($id !== null && preg_match(self::YOUTUBE_ID_PATTERN, $id)) {
-            $input = $id;
+        $description = $this->input('material_description');
+        if (is_string($description)) {
+            $trimmed = trim($description);
+            $merged['material_description'] = $trimmed === '' ? null : $trimmed;
         }
 
-        $this->merge(['youtube_video_id' => $input === '' ? null : $input]);
+        if ($merged !== []) {
+            $this->merge($merged);
+        }
     }
 
     private function youtubeIdFromUrl(string $input): ?string
@@ -60,11 +69,20 @@ abstract class ModuleMaterialRequest extends FormRequest
     /**
      * @return array<string, list<string>>
      */
-    protected function materialRules(bool $creating): array
+    protected function materialRules(bool $creating, bool $partial = false): array
     {
+        $requireVideoWhenTypeIsVideo = ! $partial || $this->exists('youtube_video_id');
+
         return [
             'material_type' => ['nullable', 'in:pdf,video'],
-            'youtube_video_id' => ['nullable', 'required_if:material_type,video', 'prohibited_if:material_type,pdf', 'string', 'regex:'.self::YOUTUBE_ID_PATTERN],
+            'youtube_video_id' => [
+                'nullable',
+                ...($requireVideoWhenTypeIsVideo ? ['required_if:material_type,video'] : []),
+                'prohibited_if:material_type,pdf',
+                'string',
+                'regex:'.self::YOUTUBE_ID_PATTERN,
+            ],
+            'material_description' => ['nullable', 'string', 'max:5000'],
             'pdf_file' => [
                 'nullable',
                 ...($creating ? ['required_if:material_type,pdf', 'required_without_all:material_type,youtube_video_id'] : []),
@@ -89,6 +107,8 @@ abstract class ModuleMaterialRequest extends FormRequest
             'youtube_video_id.required_if' => 'Tautan video YouTube wajib diisi.',
             'youtube_video_id.string' => 'Masukkan tautan video YouTube yang valid.',
             'youtube_video_id.regex' => 'Masukkan tautan video YouTube yang valid.',
+            'material_description.string' => 'Deskripsi materi harus berupa teks yang valid.',
+            'material_description.max' => 'Deskripsi materi maksimal 5.000 karakter.',
         ];
     }
 }

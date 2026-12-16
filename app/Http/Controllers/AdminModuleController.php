@@ -10,13 +10,12 @@ use App\Models\ModuleTopic;
 use App\Models\TestQuestion;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
+use App\Services\ModuleMaterialService;
 use App\Services\ModuleTopicPdfService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -58,6 +57,7 @@ class AdminModuleController extends Controller
                 'topic_code' => $tp->topic_code,
                 'title' => $tp->title,
                 'youtube_video_id' => $tp->youtube_video_id,
+                'material_description' => $tp->material_description,
                 'has_pdf' => $tp->hasPdf(),
                 'pdf_original_name' => $tp->pdf_original_name,
                 'pdf_size_label' => $tp->formattedPdfSize(),
@@ -74,51 +74,15 @@ class AdminModuleController extends Controller
 
     public function store(
         StoreModuleRequest $request,
-        ModuleBannerService $bannerService,
-        ModuleTopicPdfService $pdfService
+        ModuleMaterialService $materialService,
     ): RedirectResponse {
-        $validated = $request->validated();
-
-        $bannerPath = $bannerService->handleBanner(
-            moduleNumber: (int) $validated['module_number'],
-            title: $validated['title'],
-            subtitle: $validated['subtitle'] ?? null,
-            uploadedFile: $request->file('banner_file'),
-            manualUrl: $validated['banner_image'] ?? null,
-            bannerMode: $request->input('banner_mode', 'auto'),
-            colorTheme: $request->input('banner_theme', 'teal')
+        $result = $materialService->createModuleWithFirstTopic(
+            validated: $request->validated(),
+            bannerFile: $request->file('banner_file'),
+            bannerMode: (string) ($request->input('banner_mode') ?: 'auto'),
+            bannerTheme: (string) ($request->input('banner_theme') ?: 'teal'),
         );
-
-        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
-
-        try {
-            $module = DB::transaction(function () use ($validated, $bannerPath, $pdfData): EducationalModule {
-                $module = EducationalModule::create([
-                    'module_number' => $validated['module_number'],
-                    'title' => $validated['title'],
-                    'subtitle' => $validated['subtitle'] ?? null,
-                    'description' => $validated['description'],
-                    'banner_image' => $bannerPath,
-                    'estimated_time' => $validated['estimated_time'],
-                ]);
-
-                ModuleTopic::create([
-                    'educational_module_id' => $module->id,
-                    'topic_code' => $validated['topic_code'],
-                    'title' => $validated['topic_title'],
-                    'youtube_video_id' => $validated['youtube_video_id'] ?? null,
-                    'content_html' => null,
-                    ...$pdfData,
-                    'order_index' => 1,
-                ]);
-
-                return $module;
-            });
-        } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path'] ?? null);
-
-            throw $e;
-        }
+        $module = $result['module'];
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Modul #'.$module->module_number.' ("'.$module->title.'") dan materi subbab pertama berhasil dipublikasikan.');
@@ -173,29 +137,12 @@ class AdminModuleController extends Controller
     public function storeTopic(
         StoreModuleTopicRequest $request,
         int $moduleId,
-        ModuleTopicPdfService $pdfService
+        ModuleMaterialService $materialService,
     ): RedirectResponse {
         $module = EducationalModule::findOrFail($moduleId);
         $validated = $request->validated();
 
-        $orderIndex = ((int) $module->topics()->max('order_index')) + 1;
-        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
-
-        try {
-            ModuleTopic::create([
-                'educational_module_id' => $module->id,
-                'topic_code' => $validated['topic_code'],
-                'title' => $validated['title'],
-                'youtube_video_id' => $validated['youtube_video_id'] ?? null,
-                'content_html' => null,
-                ...$pdfData,
-                'order_index' => $orderIndex,
-            ]);
-        } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path'] ?? null);
-
-            throw $e;
-        }
+        $materialService->createTopic($module, $validated);
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Subbab '.$validated['topic_code'].' berhasil ditambahkan ke Modul '.$module->module_number.'.');
@@ -204,48 +151,13 @@ class AdminModuleController extends Controller
     public function updateTopic(
         UpdateModuleTopicRequest $request,
         int $id,
-        ModuleTopicPdfService $pdfService
+        ModuleMaterialService $materialService,
     ): RedirectResponse {
-        $validated = $request->validated();
-        $type = $validated['material_type'] ?? null;
-        $pdfData = isset($validated['pdf_file']) ? $pdfService->store($validated['pdf_file']) : [];
-
-        try {
-            [$topic, $replacedPdfPath] = DB::transaction(function () use ($id, $validated, $type, $pdfData): array {
-                $topic = ModuleTopic::lockForUpdate()->findOrFail($id);
-                $oldPdfPath = $topic->pdf_path;
-                $attributes = [
-                    'topic_code' => $validated['topic_code'],
-                    'title' => $validated['title'],
-                    ...$pdfData,
-                ];
-
-                if ($type === 'video') {
-                    $attributes['youtube_video_id'] = $validated['youtube_video_id'];
-                    $attributes['pdf_path'] = null;
-                    $attributes['pdf_original_name'] = null;
-                    $attributes['pdf_size'] = null;
-                } elseif ($type === 'pdf' && ! $topic->hasPdf() && filled($topic->youtube_video_id)) {
-                    if ($pdfData === []) {
-                        throw ValidationException::withMessages(['pdf_file' => 'Unggah PDF untuk menggantikan video YouTube.']);
-                    }
-
-                    $attributes['youtube_video_id'] = null;
-                } elseif ($type === null) {
-                    $attributes['youtube_video_id'] = $validated['youtube_video_id'] ?? null;
-                }
-
-                $topic->update($attributes);
-
-                return [$topic, $oldPdfPath !== $topic->pdf_path ? $oldPdfPath : null];
-            });
-        } catch (Throwable $e) {
-            $pdfService->delete($pdfData['pdf_path'] ?? null);
-
-            throw $e;
-        }
-
-        $pdfService->delete($replacedPdfPath);
+        $topic = $materialService->updateTopic(
+            topicId: $id,
+            validated: $request->validated(),
+            isPartial: $request->isMethod('PATCH'),
+        );
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil diperbarui.');
@@ -271,20 +183,14 @@ class AdminModuleController extends Controller
             ->with('success', 'Modul #'.$moduleNumber.' ("'.$title.'") beserta seluruh subbabnya berhasil dihapus.');
     }
 
-    public function destroyTopic(int $id, ModuleTopicPdfService $pdfService): RedirectResponse
+    public function destroyTopic(int $id, ModuleMaterialService $materialService): RedirectResponse
     {
         $this->authorizeAdmin();
 
-        $topic = ModuleTopic::findOrFail($id);
-        $title = $topic->title;
-        $topicCode = $topic->topic_code;
-        $pdfPath = $topic->pdf_path;
-
-        $topic->delete();
-        $pdfService->delete($pdfPath);
+        $topic = $materialService->deleteTopic($id);
 
         return redirect()->route('admin.modules.index')
-            ->with('success', 'Subbab '.$topicCode.' ("'.$title.'") berhasil dihapus.');
+            ->with('success', 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil dihapus.');
     }
 
     public function downloadTemplate(): BinaryFileResponse

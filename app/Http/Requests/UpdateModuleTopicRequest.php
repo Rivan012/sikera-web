@@ -9,10 +9,13 @@ class UpdateModuleTopicRequest extends ModuleMaterialRequest
      */
     public function rules(): array
     {
+        $partial = $this->isMethod('PATCH');
+        $sometimes = $partial ? ['sometimes'] : [];
+
         return [
-            'topic_code' => ['required', 'string', 'max:20'],
-            'title' => ['required', 'string', 'max:255'],
-            ...$this->materialRules(creating: false),
+            'topic_code' => [...$sometimes, 'required', 'string', 'max:20'],
+            'title' => [...$sometimes, 'required', 'string', 'max:255'],
+            ...$this->materialRules(creating: false, partial: $partial),
         ];
     }
 

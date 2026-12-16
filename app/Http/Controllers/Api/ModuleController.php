@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreModuleRequest;
+use App\Http\Requests\StoreModuleTopicRequest;
+use App\Http\Requests\UpdateModuleTopicRequest;
 use App\Models\EducationalModule;
 use App\Models\EvaluationResponse;
 use App\Models\ModuleProgress;
@@ -12,7 +15,9 @@ use App\Services\EvaluationEligibilityService;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
+use App\Services\ModuleMaterialService;
 use App\Services\ModuleTopicPdfService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -101,6 +106,8 @@ class ModuleController extends Controller
                 'topic_code' => $tp->topic_code,
                 'title' => $tp->title,
                 'has_video' => (bool) $tp->youtube_video_id,
+                'youtube_video_id' => $tp->youtube_video_id,
+                'material_description' => $tp->material_description,
                 'has_pdf' => $tp->hasPdf(),
                 'pdf_url' => $tp->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$tp->id}/pdf") : null,
                 'pdf_original_name' => $tp->pdf_original_name,
@@ -299,19 +306,7 @@ class ModuleController extends Controller
             'success' => true,
             'message' => 'Materi berhasil dimuat.',
             'data' => [
-                'topic' => [
-                    'id' => $topic->id,
-                    'topic_code' => $topic->topic_code,
-                    'title' => $topic->title,
-                    'format' => $topic->hasPdf() ? 'pdf_flipbook' : 'html',
-                    'has_pdf' => $topic->hasPdf(),
-                    'pdf_url' => $topic->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$topic->id}/pdf") : null,
-                    'pdf_original_name' => $topic->pdf_original_name,
-                    'pdf_size' => $topic->pdf_size,
-                    'youtube_video_id' => $topic->youtube_video_id,
-                    'youtube_embed_url' => $topic->youtube_video_id ? "https://www.youtube.com/embed/{$topic->youtube_video_id}" : null,
-                    'content_html' => $topic->content_html,
-                ],
+                'topic' => $this->formatTopicDetail($module, $topic),
                 'module' => [
                     'id' => $module->id,
                     'module_number' => $module->module_number,
@@ -400,6 +395,148 @@ class ModuleController extends Controller
                 'posttest_gate' => $gate,
             ],
         ], 410);
+    }
+
+    /**
+     * Buat Modul Edukasi & Subbab Pertama (Khusus Admin)
+     */
+    public function store(StoreModuleRequest $request, ModuleMaterialService $materialService): JsonResponse
+    {
+        $result = $materialService->createModuleWithFirstTopic(
+            validated: $request->validated(),
+            bannerFile: $request->file('banner_file'),
+            bannerMode: (string) ($request->input('banner_mode') ?: 'auto'),
+            bannerTheme: (string) ($request->input('banner_theme') ?: 'teal'),
+        );
+
+        $module = $result['module'];
+        $topic = $result['topic'];
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Modul #'.$module->module_number.' ("'.$module->title.'") dan materi subbab pertama berhasil dipublikasikan.',
+            'data' => [
+                'module' => [
+                    'id' => $module->id,
+                    'module_number' => $module->module_number,
+                    'title' => $module->title,
+                    'subtitle' => $module->subtitle,
+                    'description' => $module->description,
+                    'banner_image' => url("/api/v1/modules/{$module->id}/banner"),
+                    'estimated_time' => $module->estimated_time,
+                ],
+                'topic' => $this->formatTopicDetail($module, $topic),
+            ],
+        ], 201);
+    }
+
+    /**
+     * Tambah Subbab Materi ke Modul (Khusus Admin)
+     */
+    public function storeTopic(StoreModuleTopicRequest $request, int $id, ModuleMaterialService $materialService): JsonResponse
+    {
+        $module = EducationalModule::find($id);
+        if (! $module) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Modul edukasi tidak ditemukan.',
+            ], 404);
+        }
+
+        $topic = $materialService->createTopic($module, $request->validated());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Subbab '.$topic->topic_code.' berhasil ditambahkan ke Modul '.$module->module_number.'.',
+            'data' => [
+                'module_id' => $module->id,
+                'topic' => $this->formatTopicDetail($module, $topic),
+            ],
+        ], 201);
+    }
+
+    /**
+     * Perbarui Subbab Materi & Deskripsi Materi (Khusus Admin)
+     */
+    public function updateTopic(
+        UpdateModuleTopicRequest $request,
+        int $id,
+        int $topicId,
+        ModuleMaterialService $materialService,
+    ): JsonResponse {
+        $module = EducationalModule::find($id);
+        if (! $module) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Modul edukasi tidak ditemukan.',
+            ], 404);
+        }
+
+        $topic = $materialService->updateTopic(
+            topicId: $topicId,
+            validated: $request->validated(),
+            moduleId: $module->id,
+            isPartial: $request->isMethod('PATCH'),
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil diperbarui.',
+            'data' => [
+                'module_id' => $module->id,
+                'topic' => $this->formatTopicDetail($module, $topic),
+            ],
+        ]);
+    }
+
+    /**
+     * Hapus Subbab Materi (Khusus Admin)
+     */
+    public function destroyTopic(Request $request, int $id, int $topicId, ModuleMaterialService $materialService): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya admin yang memiliki hak akses untuk menghapus subbab materi.',
+            ], 403);
+        }
+
+        $module = EducationalModule::find($id);
+        if (! $module) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Modul edukasi tidak ditemukan.',
+            ], 404);
+        }
+
+        $topic = $materialService->deleteTopic($topicId, $module->id);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil dihapus.',
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatTopicDetail(EducationalModule $module, ModuleTopic $topic): array
+    {
+        return [
+            'id' => $topic->id,
+            'topic_code' => $topic->topic_code,
+            'title' => $topic->title,
+            'format' => $topic->hasPdf() ? 'pdf_flipbook' : 'html',
+            'has_pdf' => $topic->hasPdf(),
+            'pdf_url' => $topic->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$topic->id}/pdf") : null,
+            'pdf_original_name' => $topic->pdf_original_name,
+            'pdf_size' => $topic->pdf_size,
+            'youtube_video_id' => $topic->youtube_video_id,
+            'youtube_embed_url' => $topic->youtube_video_id ? "https://www.youtube.com/embed/{$topic->youtube_video_id}" : null,
+            'material_description' => $topic->material_description,
+            'content_html' => $topic->content_html,
+        ];
     }
 
     /**

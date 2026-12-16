@@ -107,6 +107,7 @@ export interface ModuleTopicItem {
     pdf_original_name?: string | null;
     pdf_size?: number | null;
     youtube_video_id?: string | null;
+    material_description?: string | null;
     order_index: number;
 }
 

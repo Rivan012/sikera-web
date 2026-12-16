@@ -110,6 +110,7 @@ class EducationalModuleController extends Controller
             'has_pdf' => $topic->hasPdf(),
             'pdf_size_label' => $topic->formattedPdfSize(),
             'has_video' => filled($topic->youtube_video_id),
+            'material_description' => $topic->material_description,
             'is_completed' => in_array($topic->id, $completedTopicIds, true),
         ]);
 
@@ -180,6 +181,7 @@ class EducationalModuleController extends Controller
                 'pdf_size_label' => $topic->formattedPdfSize(),
                 'pdf_version' => (string) ($topic->updated_at?->timestamp ?? $topic->pdf_size ?? 1),
                 'youtube_video_id' => $topic->youtube_video_id,
+                'material_description' => $topic->material_description,
                 'content_html' => $topic->content_html,
             ],
             'allTopics' => $allTopics->map(fn (ModuleTopic $item): array => [

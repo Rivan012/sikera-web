@@ -16,6 +16,7 @@ interface ShowTopicItem {
     has_pdf: boolean;
     pdf_size_label: string | null;
     has_video: boolean;
+    material_description?: string | null;
     is_completed: boolean;
 }
 
@@ -111,6 +112,11 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                                         </span>
                                         <div className="min-w-0">
                                             <h3 className="text-sm font-bold text-slate-900 sm:text-base dark:text-white">{topic.title}</h3>
+                                            {topic.material_description && (
+                                                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                                    {topic.material_description}
+                                                </p>
+                                            )}
                                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                                 {topic.has_pdf ? (
                                                     <Badge color="info" size="sm">

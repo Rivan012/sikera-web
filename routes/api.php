@@ -63,15 +63,19 @@ Route::prefix('v1')->group(function () {
         // 4.3 Modul Edukasi & Pre-Test Per Modul
         Route::prefix('modules')->group(function () {
             Route::get('/', [ModuleController::class, 'index']);
+            Route::post('/', [ModuleController::class, 'store']);
+            Route::post('/import', [ModuleController::class, 'importExcel']);
             Route::get('/{id}', [ModuleController::class, 'show']);
+            Route::delete('/{id}', [ModuleController::class, 'destroy']);
             Route::get('/{id}/pretest', [ModuleController::class, 'getPretestQuestions']);
             Route::post('/{id}/pretest', [ModuleController::class, 'submitPretest']);
+            Route::post('/{id}/topics', [ModuleController::class, 'storeTopic']);
             Route::get('/{id}/topic/{topicId}', [ModuleController::class, 'readTopic']);
+            Route::match(['put', 'patch'], '/{id}/topic/{topicId}', [ModuleController::class, 'updateTopic']);
+            Route::delete('/{id}/topic/{topicId}', [ModuleController::class, 'destroyTopic']);
             Route::get('/{id}/topic/{topicId}/pdf', [ModuleController::class, 'streamTopicPdf']);
             Route::get('/{id}/posttest', [ModuleController::class, 'getPosttestQuestions']);
             Route::post('/{id}/posttest', [ModuleController::class, 'submitPosttest']);
-            Route::delete('/{id}', [ModuleController::class, 'destroy']);
-            Route::post('/import', [ModuleController::class, 'importExcel']);
         });
 
         // 4.3b Post-Test Akhir Terpadu (Terbuka 3 Hari Setelah Semua Modul Selesai)
