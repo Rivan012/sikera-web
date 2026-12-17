@@ -1,8 +1,17 @@
-import { Head, Link } from '@inertiajs/react';
-import { lazy, Suspense } from 'react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { lazy, Suspense, useCallback, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { FieldError } from '@/components/ui/field-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateId } from '@/constants/akademik';
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from '@/icons';
@@ -11,6 +20,47 @@ import type { PosttestGate } from '@/types/sikera';
 import { cn } from '@/utils';
 
 const PdfFlipbookViewer = lazy(() => import('@/components/flipbook/PdfFlipbookViewer'));
+
+type QuizPosition = 'start' | 'middle' | 'end';
+
+interface QuizOption {
+    label: string;
+    text: string;
+}
+
+interface StudentQuizQuestion {
+    id: number;
+    question_text: string;
+    options: QuizOption[];
+}
+
+interface StudentQuizResult {
+    correct_answers: number;
+    total_questions: number;
+    score: number;
+    results: {
+        question_id: number;
+        selected_answer: string;
+        correct_answer: string;
+        is_correct: boolean;
+        explanation: string | null;
+    }[];
+}
+
+function isStudentQuizResult(value: unknown): value is StudentQuizResult {
+    if (typeof value !== 'object' || value === null) {
+        return false;
+    }
+
+    return 'correct_answers' in value
+        && typeof value.correct_answers === 'number'
+        && 'total_questions' in value
+        && typeof value.total_questions === 'number'
+        && 'score' in value
+        && typeof value.score === 'number'
+        && 'results' in value
+        && Array.isArray(value.results);
+}
 
 interface TopicNavItem {
     id: number;
@@ -35,6 +85,16 @@ interface ModuleTopicPageProps {
         material_description: string | null;
         content_html: string | null;
     };
+    quiz: {
+        position: QuizPosition;
+        questions: StudentQuizQuestion[];
+    } | null;
+    latestQuizAttempt: {
+        score: number;
+        correct_answers: number;
+        total_questions: number;
+    } | null;
+    quizResult: StudentQuizResult | null;
     allTopics: TopicNavItem[];
     prevTopic: TopicNavItem | null;
     nextTopic: TopicNavItem | null;
@@ -51,8 +111,70 @@ export default function Topic({
     nextTopic,
     hasPdfFile,
     pdfUrl,
+    quiz,
+    latestQuizAttempt,
+    quizResult: initialQuizResult,
     posttestGate,
 }: ModuleTopicPageProps) {
+    const quizForm = useForm<{ answers: Record<string, string> }>({ answers: {} });
+    const [quizReached, setQuizReached] = useState(false);
+    const [quizOpen, setQuizOpen] = useState(false);
+    const [lastQuizResult, setLastQuizResult] = useState<StudentQuizResult | null>(initialQuizResult);
+    const [quizResultError, setQuizResultError] = useState<string | null>(null);
+    const wasAutoOpened = useRef(false);
+
+    const handleVisiblePagesChange = useCallback((firstPage: number, lastPage: number, totalPages: number) => {
+        if (!quiz || totalPages < 1) {
+            return;
+        }
+
+        const targetPage = quiz.position === 'start'
+            ? 1
+            : quiz.position === 'middle'
+                ? Math.ceil(totalPages / 2)
+                : totalPages;
+
+        if (targetPage < firstPage || targetPage > lastPage) {
+            return;
+        }
+
+        setQuizReached(true);
+        if (!wasAutoOpened.current) {
+            wasAutoOpened.current = true;
+            if (!latestQuizAttempt) {
+                setQuizOpen(true);
+            }
+        }
+    }, [latestQuizAttempt, quiz]);
+
+    const submitQuiz = (event: FormEvent) => {
+        event.preventDefault();
+        quizForm.post(`/modules/${module.id}/topic/${topic.id}/quiz`, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const result = page.props.quizResult;
+                if (isStudentQuizResult(result)) {
+                    setLastQuizResult(result);
+                    setQuizResultError(null);
+                    quizForm.reset();
+                } else {
+                    setQuizResultError('Jawaban tersimpan, tetapi hasil kuis belum dapat dimuat. Silakan muat ulang halaman.');
+                }
+            },
+        });
+    };
+
+    const openQuiz = () => {
+        setQuizResultError(null);
+        setQuizOpen(true);
+    };
+
+    const positionLabel = quiz?.position === 'start'
+        ? 'awal materi'
+        : quiz?.position === 'middle'
+            ? 'tengah materi'
+            : 'akhir materi';
+
     return (
         <AppLayout
             title={`Subbab ${topic.topic_code}: ${topic.title}`}
@@ -122,7 +244,13 @@ export default function Topic({
                             </div>
                         }
                     >
-                        <PdfFlipbookViewer pdfUrl={pdfUrl} title={topic.title} downloadUrl={pdfUrl} version={topic.pdf_version} />
+                        <PdfFlipbookViewer
+                            pdfUrl={pdfUrl}
+                            title={topic.title}
+                            downloadUrl={pdfUrl}
+                            version={topic.pdf_version}
+                            onVisiblePagesChange={handleVisiblePagesChange}
+                        />
                     </Suspense>
                 ) : topic.content_html ? (
                     <Card>
@@ -141,6 +269,177 @@ export default function Topic({
                             </p>
                         </CardContent>
                     </Card>
+                )}
+
+                {quiz && quizReached && (
+                    <Card className="border-pine-200 bg-parchment dark:border-pine-800 dark:bg-slate-900">
+                        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-col gap-1">
+                                <h2 className="text-sm font-bold text-pine-900 dark:text-pine-100">
+                                    Kuis singkat tersedia
+                                </h2>
+                                <p className="text-sm text-slate-700 dark:text-slate-200">
+                                    Kuis berada di {positionLabel}. Kamu bisa mengerjakannya sekarang atau membukanya kembali nanti.
+                                </p>
+                                {latestQuizAttempt && (
+                                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                                        Percobaan terakhir: {latestQuizAttempt.correct_answers}/{latestQuizAttempt.total_questions} benar · Nilai {latestQuizAttempt.score}
+                                    </p>
+                                )}
+                            </div>
+                            <Button variant="pine" onClick={openQuiz} className="w-full sm:w-auto">
+                                {latestQuizAttempt ? 'Kerjakan kuis lagi' : 'Mulai kuis'}
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
+
+                {quiz && (
+                    <Dialog open={quizOpen} onOpenChange={setQuizOpen}>
+                        <DialogContent className="sm:max-w-2xl">
+                            <DialogHeader>
+                                <DialogTitle>Kuis singkat: {topic.title}</DialogTitle>
+                                <DialogDescription>
+                                    Jawab semua soal. Percobaan ini tidak mengubah progres penyelesaian materi.
+                                </DialogDescription>
+                            </DialogHeader>
+
+                            {lastQuizResult ? (
+                                <div className="flex flex-col gap-4">
+                                    <div className="rounded-xl border border-pine-200 bg-pine-50 p-4 dark:border-pine-800 dark:bg-pine-950/40">
+                                        <p className="text-sm font-semibold text-pine-900 dark:text-pine-100">
+                                            {lastQuizResult.correct_answers} dari {lastQuizResult.total_questions} jawaban benar
+                                        </p>
+                                        <p className="mt-1 text-2xl font-bold text-pine-800 dark:text-pine-200">
+                                            Nilai {lastQuizResult.score}
+                                        </p>
+                                    </div>
+
+                                    <div className="flex flex-col gap-3">
+                                        {lastQuizResult.results.map((result, index) => {
+                                            const question = quiz.questions.find((item) => item.id === result.question_id);
+                                            const selectedOption = question?.options.find((option) => option.label === result.selected_answer);
+                                            const correctOption = question?.options.find((option) => option.label === result.correct_answer);
+
+                                            return (
+                                                <section
+                                                    key={result.question_id}
+                                                    className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"
+                                                >
+                                                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                                                        {index + 1}. {question?.question_text}
+                                                    </h3>
+                                                    <p className="mt-2 text-xs text-slate-700 dark:text-slate-200">
+                                                        Jawabanmu: {result.selected_answer}{selectedOption ? `. ${selectedOption.text}` : ''}
+                                                    </p>
+                                                    {!result.is_correct && (
+                                                        <p className="mt-1 text-xs font-semibold text-pine-800 dark:text-pine-200">
+                                                            Jawaban benar: {result.correct_answer}{correctOption ? `. ${correctOption.text}` : ''}
+                                                        </p>
+                                                    )}
+                                                    {result.explanation && (
+                                                        <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                                            {result.explanation}
+                                                        </p>
+                                                    )}
+                                                </section>
+                                            );
+                                        })}
+                                    </div>
+
+                                    <DialogFooter>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => {
+                                                setLastQuizResult(null);
+                                                setQuizResultError(null);
+                                                quizForm.reset();
+                                            }}
+                                        >
+                                            Kerjakan ulang
+                                        </Button>
+                                        <Button type="button" variant="pine" onClick={() => setQuizOpen(false)}>
+                                            Tutup
+                                        </Button>
+                                    </DialogFooter>
+                                </div>
+                            ) : quiz.questions.length === 0 ? (
+                                <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                                    Soal kuis belum tersedia. Silakan hubungi pengelola materi.
+                                </p>
+                            ) : (
+                                <form onSubmit={submitQuiz} className="flex flex-col gap-4">
+                                    <FieldError message={quizForm.errors.answers} />
+                                    {quiz.questions.map((question, questionIndex) => (
+                                        <fieldset
+                                            key={question.id}
+                                            className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700"
+                                        >
+                                            <legend className="px-1 text-sm font-semibold text-slate-900 dark:text-white">
+                                                {questionIndex + 1}. {question.question_text}
+                                            </legend>
+                                            <div className="flex flex-col gap-1">
+                                                {question.options.map((option) => {
+                                                    const inputId = `quiz-${question.id}-${option.label}`;
+                                                    const fieldError = quizForm.errors[`answers.${question.id}`];
+
+                                                    return (
+                                                        <label
+                                                            key={option.label}
+                                                            htmlFor={inputId}
+                                                            className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-transparent px-3 py-2 text-sm text-slate-800 transition-colors hover:border-pine-200 hover:bg-pine-50 focus-within:outline-2 focus-within:outline-pine-700 dark:text-slate-100 dark:hover:border-pine-800 dark:hover:bg-pine-950/40 dark:focus-within:outline-pine-300"
+                                                        >
+                                                            <input
+                                                                id={inputId}
+                                                                type="radio"
+                                                                name={`answers.${question.id}`}
+                                                                value={option.label}
+                                                                checked={quizForm.data.answers[String(question.id)] === option.label}
+                                                                required
+                                                                aria-describedby={fieldError ? `quiz-answer-error-${question.id}` : undefined}
+                                                                onChange={() => {
+                                                                    quizForm.setData('answers', {
+                                                                        ...quizForm.data.answers,
+                                                                        [String(question.id)]: option.label,
+                                                                    });
+                                                                    quizForm.clearErrors('answers', `answers.${question.id}`);
+                                                                }}
+                                                                className="mt-1 size-4 shrink-0 accent-pine-700"
+                                                            />
+                                                            <span>
+                                                                <span className="font-bold">{option.label}.</span>{' '}
+                                                                {option.text}
+                                                            </span>
+                                                        </label>
+                                                    );
+                                                })}
+                                                <FieldError
+                                                    id={`quiz-answer-error-${question.id}`}
+                                                    message={quizForm.errors[`answers.${question.id}`]}
+                                                />
+                                            </div>
+                                        </fieldset>
+                                    ))}
+
+                                    {quizResultError && (
+                                        <p role="alert" className="text-sm font-medium text-rose-700 dark:text-rose-300">
+                                            {quizResultError}
+                                        </p>
+                                    )}
+
+                                    <DialogFooter>
+                                        <Button type="button" variant="outline" onClick={() => setQuizOpen(false)}>
+                                            Nanti
+                                        </Button>
+                                        <Button type="submit" variant="pine" disabled={quizForm.processing}>
+                                            {quizForm.processing ? 'Memeriksa jawaban...' : 'Kirim jawaban'}
+                                        </Button>
+                                    </DialogFooter>
+                                </form>
+                            )}
+                        </DialogContent>
+                    </Dialog>
                 )}
 
                 {topic.youtube_video_id && (

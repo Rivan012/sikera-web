@@ -75,6 +75,7 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::get('/modules/{id}/posttest', [EvaluationController::class, 'showModulePosttest'])->name('modules.posttest.show');
     Route::post('/modules/{id}/posttest', [EvaluationController::class, 'submitModulePosttest'])->name('modules.posttest.submit');
     Route::get('/modules/{moduleId}/topic/{topicId}', [EducationalModuleController::class, 'showTopic'])->name('modules.topic');
+    Route::post('/modules/{moduleId}/topic/{topicId}/quiz', [EducationalModuleController::class, 'submitTopicQuiz'])->name('modules.topic.quiz.submit');
     Route::get('/modules/{moduleId}/topic/{topicId}/pdf', [EducationalModuleController::class, 'streamTopicPdf'])->name('modules.topic.pdf');
 
     // I2: Projek Visual Poster Kaspro
@@ -124,6 +125,8 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::post('/admin/modules', [AdminModuleController::class, 'store'])->name('admin.modules.store');
     Route::post('/admin/modules/{id}/banner', [AdminModuleController::class, 'updateBanner'])->name('admin.modules.banner.update');
     Route::post('/admin/modules/{id}/topics', [AdminModuleController::class, 'storeTopic'])->name('admin.modules.topics.store');
+    Route::put('/admin/topics/{topicId}/quiz', [AdminModuleController::class, 'saveTopicQuiz'])->name('admin.topics.quiz.save');
+    Route::delete('/admin/topics/{topicId}/quiz', [AdminModuleController::class, 'destroyTopicQuiz'])->name('admin.topics.quiz.destroy');
     Route::put('/admin/topics/{id}', [AdminModuleController::class, 'updateTopic'])->name('admin.topics.update');
     Route::delete('/admin/modules/{id}', [AdminModuleController::class, 'destroy'])->name('admin.modules.destroy');
     Route::delete('/admin/topics/{id}', [AdminModuleController::class, 'destroyTopic'])->name('admin.topics.destroy');

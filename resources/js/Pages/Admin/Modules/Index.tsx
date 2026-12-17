@@ -37,6 +37,24 @@ interface AdminTopicItem {
     has_pdf: boolean;
     pdf_original_name: string | null;
     pdf_size_label: string | null;
+    quiz: {
+        position: QuizPosition;
+        questions: QuizQuestionForm[];
+    } | null;
+}
+
+type QuizPosition = 'start' | 'middle' | 'end';
+
+interface QuizOptionForm {
+    label: string;
+    text: string;
+}
+
+interface QuizQuestionForm {
+    question_text: string;
+    options: QuizOptionForm[];
+    correct_answer: string;
+    explanation: string;
 }
 
 interface AdminModuleRow {
@@ -67,6 +85,18 @@ const BANNER_THEMES = [
 ] as const;
 
 type MaterialType = 'pdf' | 'video';
+
+const createEmptyQuizQuestion = (): QuizQuestionForm => ({
+    question_text: '',
+    options: [
+        { label: 'A', text: '' },
+        { label: 'B', text: '' },
+        { label: 'C', text: '' },
+        { label: 'D', text: '' },
+    ],
+    correct_answer: 'A',
+    explanation: '',
+});
 
 function selectedMaterial<T extends { material_type: MaterialType; youtube_video_id: string; material_description: string; pdf_file: File | null }>(data: T): T {
     return {
@@ -247,8 +277,10 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
     const [importOpen, setImportOpen] = useState(false);
     const [addTopicModule, setAddTopicModule] = useState<AdminModuleRow | null>(null);
     const [editingTopic, setEditingTopic] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
+    const [editingQuiz, setEditingQuiz] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
     const [deletingModule, setDeletingModule] = useState<AdminModuleRow | null>(null);
     const [deletingTopic, setDeletingTopic] = useState<AdminTopicItem | null>(null);
+    const [deletingQuiz, setDeletingQuiz] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
     const [busyDelete, setBusyDelete] = useState(false);
 
     const createForm = useForm({
@@ -293,6 +325,14 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         overwrite: true,
     });
 
+    const quizForm = useForm<{
+        position: QuizPosition;
+        questions: QuizQuestionForm[];
+    }>({
+        position: 'start',
+        questions: [createEmptyQuizQuestion()],
+    });
+
     const previewSvgUrl = `/admin/modules/preview-banner?number=${encodeURIComponent(createForm.data.module_number || '1')}&title=${encodeURIComponent(createForm.data.title || 'Judul Modul Edukasi')}&subtitle=${encodeURIComponent(createForm.data.subtitle || '')}&theme=${encodeURIComponent(createForm.data.banner_theme)}`;
 
     const openAddTopic = (mod: AdminModuleRow) => {
@@ -319,6 +359,65 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             material_description: topic.material_description ?? '',
             material_type: !topic.has_pdf && topic.youtube_video_id ? 'video' : 'pdf',
             pdf_file: null,
+        });
+    };
+
+    const openEditQuiz = (mod: AdminModuleRow, topic: AdminTopicItem) => {
+        setEditingQuiz({ module: mod, topic });
+        quizForm.clearErrors();
+        quizForm.setData({
+            position: topic.quiz?.position ?? 'start',
+            questions: topic.quiz?.questions.map((question) => ({
+                question_text: question.question_text,
+                options: question.options.map((option) => ({ ...option })),
+                correct_answer: question.correct_answer,
+                explanation: question.explanation ?? '',
+            })) ?? [createEmptyQuizQuestion()],
+        });
+    };
+
+    const updateQuizQuestion = (questionIndex: number, patch: Partial<QuizQuestionForm>) => {
+        quizForm.setData('questions', quizForm.data.questions.map((question, index) => (
+            index === questionIndex ? { ...question, ...patch } : question
+        )));
+    };
+
+    const addQuizQuestion = () => {
+        if (quizForm.data.questions.length < 10) {
+            quizForm.setData('questions', [...quizForm.data.questions, createEmptyQuizQuestion()]);
+        }
+    };
+
+    const removeQuizQuestion = (questionIndex: number) => {
+        if (quizForm.data.questions.length > 1) {
+            quizForm.setData('questions', quizForm.data.questions.filter((_, index) => index !== questionIndex));
+        }
+    };
+
+    const addQuizOption = (questionIndex: number) => {
+        const question = quizForm.data.questions[questionIndex];
+        const nextLabel = ['A', 'B', 'C', 'D', 'E', 'F'].find(
+            (label) => !question.options.some((option) => option.label === label),
+        );
+        if (!nextLabel || question.options.length >= 6) {
+            return;
+        }
+        updateQuizQuestion(questionIndex, {
+            options: [...question.options, { label: nextLabel, text: '' }],
+        });
+    };
+
+    const removeQuizOption = (questionIndex: number, optionIndex: number) => {
+        const question = quizForm.data.questions[questionIndex];
+        if (question.options.length <= 2) {
+            return;
+        }
+        const options = question.options.filter((_, index) => index !== optionIndex);
+        updateQuizQuestion(questionIndex, {
+            options,
+            correct_answer: options.some((option) => option.label === question.correct_answer)
+                ? question.correct_answer
+                : options[0].label,
         });
     };
 
@@ -394,6 +493,31 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             onFinish: () => {
                 setBusyDelete(false);
                 setDeletingTopic(null);
+            },
+        });
+    };
+
+    const submitQuiz = (event: FormEvent) => {
+        event.preventDefault();
+        if (!editingQuiz) {
+            return;
+        }
+        quizForm.put(`/admin/topics/${editingQuiz.topic.id}/quiz`, {
+            preserveScroll: true,
+            onSuccess: () => setEditingQuiz(null),
+        });
+    };
+
+    const confirmDeleteQuiz = () => {
+        if (!deletingQuiz) {
+            return;
+        }
+        setBusyDelete(true);
+        router.delete(`/admin/topics/${deletingQuiz.topic.id}/quiz`, {
+            preserveScroll: true,
+            onFinish: () => {
+                setBusyDelete(false);
+                setDeletingQuiz(null);
             },
         });
     };
@@ -525,6 +649,15 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                                 </div>
 
                                                 <div className="flex shrink-0 items-center gap-1.5">
+                                                    {(tp.has_pdf || tp.quiz) && (
+                                                        <Button
+                                                            variant={tp.quiz ? 'outline' : 'ghost'}
+                                                            size="xs"
+                                                            onClick={() => openEditQuiz(mod, tp)}
+                                                        >
+                                                            {tp.quiz ? 'Atur Kuis' : 'Tambah Kuis'}
+                                                        </Button>
+                                                    )}
                                                     <Link
                                                         href={`/modules/${mod.id}/topic/${tp.id}`}
                                                         className={buttonVariants({ variant: 'ghost', size: 'xs' })}
@@ -871,6 +1004,216 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                 </DialogContent>
             </Dialog>
 
+            <Dialog open={Boolean(editingQuiz)} onOpenChange={(open) => !open && setEditingQuiz(null)}>
+                <DialogContent className="sm:max-w-3xl">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Kuis Subbab {editingQuiz?.topic.topic_code}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Atur titik kemunculan kuis dan soal pilihan ganda. Kuis muncul saat halaman PDF yang dipilih terlihat.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitQuiz} className="flex flex-col gap-4">
+                        {editingQuiz && !editingQuiz.topic.has_pdf && (
+                            <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                                Subbab ini tidak memiliki PDF. Kuis tidak tampil untuk mahasiswa sampai materi PDF tersedia.
+                            </p>
+                        )}
+
+                        <div className="flex flex-col gap-1">
+                            <Label htmlFor="quiz-position">Titik kemunculan kuis</Label>
+                            <Select
+                                id="quiz-position"
+                                value={quizForm.data.position}
+                                onChange={(event) => quizForm.setData('position', event.target.value as QuizPosition)}
+                                aria-invalid={Boolean(quizForm.errors.position)}
+                            >
+                                <option value="start">Awal materi</option>
+                                <option value="middle">Tengah materi</option>
+                                <option value="end">Akhir materi</option>
+                            </Select>
+                            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                Posisi tengah dihitung otomatis dari jumlah halaman PDF. Pada posisi akhir, kuis muncul saat halaman terakhir terlihat.
+                            </p>
+                            <FieldError message={quizForm.errors.position} />
+                        </div>
+
+                        <div className="flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                        Soal ({quizForm.data.questions.length}/10)
+                                    </h3>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                                        Isi pertanyaan, pilihan, kunci jawaban, dan penjelasan bila diperlukan.
+                                    </p>
+                                </div>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={quizForm.data.questions.length >= 10}
+                                    onClick={addQuizQuestion}
+                                >
+                                    <PlusIcon />
+                                    Tambah soal
+                                </Button>
+                            </div>
+                            <FieldError message={quizForm.errors.questions} />
+
+                            {quizForm.data.questions.map((question, questionIndex) => (
+                                <fieldset
+                                    key={questionIndex}
+                                    className="flex flex-col gap-3 rounded-xl border border-pine-200 bg-parchment p-3 dark:border-pine-800 dark:bg-slate-900"
+                                >
+                                    <legend className="px-2 text-xs font-bold text-pine-800 dark:text-pine-200">
+                                        Soal {questionIndex + 1}
+                                    </legend>
+
+                                    <div className="flex flex-col gap-1">
+                                        <Label htmlFor={`quiz-question-${questionIndex}`}>Pertanyaan</Label>
+                                        <Textarea
+                                            id={`quiz-question-${questionIndex}`}
+                                            rows={2}
+                                            maxLength={2000}
+                                            required
+                                            value={question.question_text}
+                                            aria-invalid={Boolean(quizForm.errors[`questions.${questionIndex}.question_text`])}
+                                            onChange={(event) => updateQuizQuestion(questionIndex, { question_text: event.target.value })}
+                                        />
+                                        <FieldError message={quizForm.errors[`questions.${questionIndex}.question_text`]} />
+                                    </div>
+
+                                    <div className="flex flex-col gap-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                                Pilihan jawaban
+                                            </span>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="xs"
+                                                disabled={question.options.length >= 6}
+                                                onClick={() => addQuizOption(questionIndex)}
+                                            >
+                                                <PlusIcon />
+                                                Tambah pilihan
+                                            </Button>
+                                        </div>
+
+                                        {question.options.map((option, optionIndex) => (
+                                            <div key={option.label} className="grid grid-cols-[2rem_minmax(0,1fr)_2.75rem] items-start gap-2">
+                                                <span className="flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-xs font-bold text-pine-800 dark:border-slate-700 dark:bg-slate-800 dark:text-pine-200">
+                                                    {option.label}
+                                                </span>
+                                                <div className="flex flex-col gap-1">
+                                                    <Input
+                                                        id={`quiz-option-${questionIndex}-${option.label}`}
+                                                        required
+                                                        maxLength={1000}
+                                                        value={option.text}
+                                                        aria-label={`Pilihan ${option.label}, soal ${questionIndex + 1}`}
+                                                        aria-invalid={Boolean(quizForm.errors[`questions.${questionIndex}.options.${optionIndex}.text`])}
+                                                        onChange={(event) => updateQuizQuestion(questionIndex, {
+                                                            options: question.options.map((item, index) => (
+                                                                index === optionIndex ? { ...item, text: event.target.value } : item
+                                                            )),
+                                                        })}
+                                                    />
+                                                    <FieldError message={quizForm.errors[`questions.${questionIndex}.options.${optionIndex}.text`]} />
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    disabled={question.options.length <= 2}
+                                                    aria-label={`Hapus pilihan ${option.label} dari soal ${questionIndex + 1}`}
+                                                    onClick={() => removeQuizOption(questionIndex, optionIndex)}
+                                                >
+                                                    <TrashBinIcon />
+                                                </Button>
+                                            </div>
+                                        ))}
+                                        <FieldError message={quizForm.errors[`questions.${questionIndex}.options`]} />
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <div className="flex flex-col gap-1">
+                                            <Label htmlFor={`quiz-answer-${questionIndex}`}>Kunci jawaban</Label>
+                                            <Select
+                                                id={`quiz-answer-${questionIndex}`}
+                                                value={question.correct_answer}
+                                                onChange={(event) => updateQuizQuestion(questionIndex, { correct_answer: event.target.value })}
+                                            >
+                                                {question.options.map((option) => (
+                                                    <option key={option.label} value={option.label}>
+                                                        {option.label}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                            <FieldError message={quizForm.errors[`questions.${questionIndex}.correct_answer`]} />
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <Label htmlFor={`quiz-explanation-${questionIndex}`}>Penjelasan (opsional)</Label>
+                                            <Textarea
+                                                id={`quiz-explanation-${questionIndex}`}
+                                                rows={2}
+                                                maxLength={2000}
+                                                value={question.explanation}
+                                                onChange={(event) => updateQuizQuestion(questionIndex, { explanation: event.target.value })}
+                                            />
+                                            <FieldError message={quizForm.errors[`questions.${questionIndex}.explanation`]} />
+                                        </div>
+                                    </div>
+
+                                    {quizForm.data.questions.length > 1 && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="xs"
+                                            className="self-start text-rose-700 dark:text-rose-300"
+                                            onClick={() => removeQuizQuestion(questionIndex)}
+                                        >
+                                            <TrashBinIcon />
+                                            Hapus soal {questionIndex + 1}
+                                        </Button>
+                                    )}
+                                </fieldset>
+                            ))}
+                        </div>
+
+                        <DialogFooter>
+                            {editingQuiz?.topic.quiz && (
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    className="sm:mr-auto"
+                                    onClick={() => {
+                                        setDeletingQuiz(editingQuiz);
+                                        setEditingQuiz(null);
+                                    }}
+                                >
+                                    <TrashBinIcon />
+                                    Hapus kuis
+                                </Button>
+                            )}
+                            <Button type="button" variant="outline" onClick={() => setEditingQuiz(null)}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="pine"
+                                disabled={quizForm.processing || !editingQuiz?.topic.has_pdf}
+                            >
+                                {quizForm.processing ? 'Menyimpan...' : 'Simpan kuis'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
             <Dialog open={importOpen} onOpenChange={setImportOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -936,6 +1279,25 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                         </Button>
                         <Button type="button" variant="destructive" disabled={busyDelete} onClick={confirmDeleteTopic}>
                             {busyDelete ? 'Menghapus...' : 'Ya, Hapus Subbab'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={Boolean(deletingQuiz)} onOpenChange={(open) => !open && setDeletingQuiz(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Hapus kuis Subbab {deletingQuiz?.topic.topic_code}?</DialogTitle>
+                        <DialogDescription>
+                            Kuis untuk <strong>{deletingQuiz?.topic.title}</strong> beserta soal dan percobaan mahasiswa akan dihapus.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setDeletingQuiz(null)}>
+                            Batal
+                        </Button>
+                        <Button type="button" variant="destructive" disabled={busyDelete} onClick={confirmDeleteQuiz}>
+                            {busyDelete ? 'Menghapus...' : 'Ya, Hapus Kuis'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

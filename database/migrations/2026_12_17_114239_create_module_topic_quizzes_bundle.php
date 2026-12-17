@@ -24,7 +24,7 @@ return new class extends Migration
             $table->text('explanation')->nullable();
             $table->unsignedSmallInteger('order_index');
             $table->timestamps();
-            $table->unique(['module_topic_quiz_id', 'order_index']);
+            $table->unique(['module_topic_quiz_id', 'order_index'], 'topic_quiz_question_order_unique');
         });
 
         Schema::create('module_topic_quiz_attempts', function (Blueprint $table): void {
@@ -37,7 +37,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('score');
             $table->timestamp('submitted_at');
             $table->timestamps();
-            $table->index(['module_topic_quiz_id', 'user_id', 'submitted_at']);
+            $table->index(['module_topic_quiz_id', 'user_id', 'submitted_at'], 'topic_quiz_attempt_history_index');
         });
     }
 

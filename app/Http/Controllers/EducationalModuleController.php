@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreModuleTopicQuizAttemptRequest;
 use App\Models\EducationalModule;
 use App\Models\EvaluationResponse;
 use App\Models\ModuleProgress;
@@ -9,6 +10,7 @@ use App\Models\ModuleTopic;
 use App\Models\User;
 use App\Services\EvaluationEligibilityService;
 use App\Services\ModuleTopicPdfService;
+use App\Services\ModuleTopicQuizService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -166,6 +168,12 @@ class EducationalModuleController extends Controller
 
         $hasPdfFile = $pdfService->exists($topic->pdf_path);
         $pdfUrl = $hasPdfFile ? route('modules.topic.pdf', [$module->id, $topic->id]) : null;
+        $quiz = $hasPdfFile ? $topic->quiz()->with('questions')->first() : null;
+        $latestQuizAttempt = $quiz?->attempts()
+            ->where('user_id', $user->id)
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->first();
 
         return Inertia::render('Modules/Topic', [
             'module' => [
@@ -201,8 +209,52 @@ class EducationalModuleController extends Controller
             ] : null,
             'hasPdfFile' => $hasPdfFile,
             'pdfUrl' => $pdfUrl,
+            'quiz' => $quiz ? [
+                'position' => $quiz->position,
+                'questions' => $quiz->questions->map(fn ($question): array => [
+                    'id' => $question->id,
+                    'question_text' => $question->question_text,
+                    'options' => $question->options,
+                ])->values(),
+            ] : null,
+            'latestQuizAttempt' => $latestQuizAttempt ? [
+                'score' => $latestQuizAttempt->score,
+                'correct_answers' => $latestQuizAttempt->correct_answers,
+                'total_questions' => $latestQuizAttempt->total_questions,
+            ] : null,
+            'quizResult' => session()->get('topic_quiz_result'),
             'posttestGate' => $posttestGate,
         ]);
+    }
+
+    public function submitTopicQuiz(
+        StoreModuleTopicQuizAttemptRequest $request,
+        int $moduleId,
+        int $topicId,
+        ModuleTopicPdfService $pdfService,
+        ModuleTopicQuizService $quizService,
+    ): RedirectResponse {
+        $user = $request->user();
+        $module = EducationalModule::findOrFail($moduleId);
+        $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
+
+        if ($user->isMahasiswa() && ! $this->hasCompletedPretest($user, $module)) {
+            return redirect()->route('modules.pretest.show', $module->id)
+                ->with('warning', 'Selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu untuk mengerjakan kuis.');
+        }
+
+        abort_unless($pdfService->exists($topic->pdf_path), 404, 'Kuis hanya tersedia untuk materi PDF.');
+
+        $quiz = $topic->quiz()->with('questions')->firstOrFail();
+        $result = $quizService->submitAttempt($quiz, $user, $request->validated('answers'));
+
+        return redirect()->route('modules.topic', [$module->id, $topic->id])
+            ->with('topic_quiz_result', [
+                'correct_answers' => $result['attempt']->correct_answers,
+                'total_questions' => $result['attempt']->total_questions,
+                'score' => $result['attempt']->score,
+                'results' => $result['results'],
+            ]);
     }
 
     public function streamTopicPdf(

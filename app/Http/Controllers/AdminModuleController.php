@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreModuleRequest;
+use App\Http\Requests\StoreModuleTopicQuizRequest;
 use App\Http\Requests\StoreModuleTopicRequest;
 use App\Http\Requests\UpdateModuleTopicRequest;
 use App\Models\EducationalModule;
@@ -12,6 +13,7 @@ use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
 use App\Services\ModuleMaterialService;
 use App\Services\ModuleTopicPdfService;
+use App\Services\ModuleTopicQuizService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -34,7 +36,10 @@ class AdminModuleController extends Controller
     {
         $this->authorizeAdmin();
 
-        $modules = EducationalModule::with(['topics' => fn ($q) => $q->orderBy('order_index')])
+        $modules = EducationalModule::with([
+            'topics' => fn ($q) => $q->orderBy('order_index'),
+            'topics.quiz.questions',
+        ])
             ->orderBy('module_number')
             ->get();
 
@@ -61,6 +66,15 @@ class AdminModuleController extends Controller
                 'has_pdf' => $tp->hasPdf(),
                 'pdf_original_name' => $tp->pdf_original_name,
                 'pdf_size_label' => $tp->formattedPdfSize(),
+                'quiz' => $tp->quiz ? [
+                    'position' => $tp->quiz->position,
+                    'questions' => $tp->quiz->questions->map(fn ($question): array => [
+                        'question_text' => $question->question_text,
+                        'options' => $question->options,
+                        'correct_answer' => $question->correct_answer,
+                        'explanation' => $question->explanation,
+                    ])->values(),
+                ] : null,
             ]),
         ]);
 
@@ -161,6 +175,31 @@ class AdminModuleController extends Controller
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil diperbarui.');
+    }
+
+    public function saveTopicQuiz(
+        StoreModuleTopicQuizRequest $request,
+        int $topicId,
+        ModuleTopicQuizService $quizService,
+    ): RedirectResponse {
+        $topic = ModuleTopic::findOrFail($topicId);
+        $wasCreated = ! $topic->quiz()->exists();
+
+        $quizService->saveQuiz($topic, $request->validated());
+
+        return redirect()->route('admin.modules.index')
+            ->with('success', $wasCreated ? 'Kuis materi berhasil dibuat.' : 'Kuis materi berhasil diperbarui.');
+    }
+
+    public function destroyTopicQuiz(int $topicId): RedirectResponse
+    {
+        $this->authorizeAdmin();
+
+        $topic = ModuleTopic::findOrFail($topicId);
+        $topic->quiz()->firstOrFail()->delete();
+
+        return redirect()->route('admin.modules.index')
+            ->with('success', 'Kuis materi berhasil dihapus.');
     }
 
     public function destroy(int $id, ModuleTopicPdfService $pdfService): RedirectResponse

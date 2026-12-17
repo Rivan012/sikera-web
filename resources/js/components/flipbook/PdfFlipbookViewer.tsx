@@ -17,6 +17,7 @@ interface PdfFlipbookViewerProps {
     title: string;
     downloadUrl?: string;
     version?: string;
+    onVisiblePagesChange?: (firstPage: number, lastPage: number, totalPages: number) => void;
 }
 
 const MIN_ZOOM = 0.75;
@@ -30,7 +31,13 @@ function readErrorStatus(error: unknown): number | undefined {
     return undefined;
 }
 
-export default function PdfFlipbookViewer({ pdfUrl, title, downloadUrl, version }: PdfFlipbookViewerProps) {
+export default function PdfFlipbookViewer({
+    pdfUrl,
+    title,
+    downloadUrl,
+    version,
+    onVisiblePagesChange,
+}: PdfFlipbookViewerProps) {
     const rootRef = useRef<HTMLDivElement>(null);
     const viewportRef = useRef<HTMLDivElement>(null);
     const mountRef = useRef<HTMLDivElement>(null);
@@ -43,6 +50,8 @@ export default function PdfFlipbookViewer({ pdfUrl, title, downloadUrl, version 
     const aspectRef = useRef(0.707);
     const totalRef = useRef(0);
     const currentRef = useRef(0);
+    const onVisiblePagesChangeRef = useRef(onVisiblePagesChange);
+    onVisiblePagesChangeRef.current = onVisiblePagesChange;
     const preferredLayoutRef = useRef<LayoutMode>(
         typeof window !== 'undefined' && window.innerWidth >= 900 ? 'spread' : 'single',
     );
@@ -161,9 +170,20 @@ export default function PdfFlipbookViewer({ pdfUrl, title, downloadUrl, version 
         setCurrentPage(index);
         setPageInput(String(index + 1));
         const flip = pageFlipRef.current;
+        let currentOrientation: 'portrait' | 'landscape' = 'portrait';
         if (flip) {
-            setOrientation(flip.getOrientation());
+            currentOrientation = flip.getOrientation();
+            setOrientation(currentOrientation);
         }
+        const total = totalRef.current;
+        const firstVisiblePage = index + 1;
+        const isSpread = currentOrientation === 'landscape'
+            && total > 1
+            && firstVisiblePage > 1
+            && firstVisiblePage < total;
+        const lastVisiblePage = Math.min(total, firstVisiblePage + (isSpread ? 1 : 0));
+
+        onVisiblePagesChangeRef.current?.(firstVisiblePage, lastVisiblePage, total);
     }, []);
 
     const rebuildFlipbook = useCallback(
@@ -280,7 +300,7 @@ export default function PdfFlipbookViewer({ pdfUrl, title, downloadUrl, version 
                 syncFromFlip(index);
                 preloadAround(index);
             });
-            flip.on('changeOrientation', () => setOrientation(flip.getOrientation()));
+            flip.on('changeOrientation', () => syncFromFlip(flip.getCurrentPageIndex()));
 
             pageFlipRef.current = flip;
             syncFromFlip(safeStart);
