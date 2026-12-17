@@ -224,6 +224,7 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
 - **Method & URL Metadata**: `GET /api/v1/modules/{moduleId}/topic/{topicId}` *(Auth Required)*
 - **Method & URL Streaming PDF**: `GET /api/v1/modules/{moduleId}/topic/{topicId}/pdf` *(Auth Required, mengembalikan binary `application/pdf` dengan header CORS untuk pembaca flipbook)*
 - **Catatan**: Mengembalikan `403 Forbidden` (`requires_pretest: true`) apabila mahasiswa belum mengerjakan Pre-Test modul terkait. Saat seluruh subbab di semua modul selesai dibaca, `posttest_gate.all_modules_completed_at` otomatis terisi.
+- Field `topic.quiz` berisi `position` (`start`, `middle`, atau `end`) dan `total_questions` bila materi PDF memiliki kuis; selain itu nilainya `null`.
 - **Response Metadata `200 OK`**:
   ```json
   {
@@ -241,7 +242,8 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
         "youtube_video_id": "v3F4QW_h32M",
         "youtube_embed_url": "https://www.youtube.com/embed/v3F4QW_h32M",
         "material_description": "Ringkasan penjelasan materi video anatomi organ reproduksi.",
-        "content_html": null
+        "content_html": null,
+        "quiz": null
       },
       "points_earned": 10,
       "all_topics_completed": false,
@@ -250,6 +252,24 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
     }
   }
   ```
+
+### Kuis Singkat di Dalam Materi PDF
+Satu submateri PDF dapat memiliki satu kuis dengan maksimal 10 soal pilihan ganda. Admin memilih posisi `start`, `middle`, atau `end`; untuk `middle`, aplikasi pembaca menampilkan kuis pada halaman `ceil(jumlah_halaman / 2)` (nomor halaman dimulai dari 1). Kuis tidak mengubah status selesai materi dan mahasiswa boleh mengirim percobaan lebih dari sekali.
+
+- **Ambil kuis mahasiswa**: `GET /api/v1/modules/{moduleId}/topic/{topicId}/quiz` *(Auth Required; tetap mengikuti gate Pre-Test)*
+- **Submit jawaban**: `POST /api/v1/modules/{moduleId}/topic/{topicId}/quiz/attempts`
+- `GET` hanya mengembalikan teks soal dan pilihan; `correct_answer` tidak dikirim sampai jawaban dinilai.
+- **Request submit**:
+  ```json
+  {
+   "answers": {
+     "101": "A",
+     "102": "C"
+   }
+  }
+  ```
+- **Response submit** mengembalikan `attempt_id`, `correct_answers`, `total_questions`, `score` (0–100), dan hasil tiap soal (`selected_answer`, `correct_answer`, `is_correct`, `explanation`).
+- Kedua endpoint mahasiswa mengembalikan `404` bila materi bukan PDF atau kuis belum tersedia, `403` bila Pre-Test belum selesai, dan `422` untuk jawaban tidak lengkap/tidak valid.
 
 ### 3.6. Cek Status & Hitung Mundur 3 Hari Post-Test Terpadu
 - **Method & URL**: `GET /api/v1/posttest/status` *(Auth Required)*
@@ -358,6 +378,9 @@ Seluruh endpoint berikut memerlukan token pengguna dengan `role = 'admin'`:
 - `POST /api/v1/modules/{id}/topics` -> Tambah subbab baru ke modul (`topic_code`, `title`, `material_type` = `pdf` | `video`, `pdf_file` atau `youtube_video_id`, serta opsional `material_description`).
 - `PUT / PATCH /api/v1/modules/{id}/topic/{topicId}` -> Perbarui subbab dan materi (`topic_code`, `title`, `material_type`, `pdf_file` atau `youtube_video_id`, serta `material_description`). Pada `PATCH`, hanya field yang dikirim yang diperbarui (misalnya memperbarui `material_description` saja).
 - `DELETE /api/v1/modules/{id}/topic/{topicId}` -> Hapus subbab materi dari modul terkait.
+- `GET /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Ambil konfigurasi kuis, termasuk kunci jawaban.
+- `PUT /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Buat atau ganti konfigurasi kuis PDF (`position`, `questions[]` berisi `question_text`, `options[]` dengan `label` dan `text`, `correct_answer`, serta opsional `explanation`). Satu kuis per PDF.
+- `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Hapus kuis dan riwayat percobaannya.
 
 ---
 

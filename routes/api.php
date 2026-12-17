@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EvaluationApiController;
 use App\Http\Controllers\Api\GamificationController;
 use App\Http\Controllers\Api\ModuleController;
+use App\Http\Controllers\Api\ModuleTopicQuizController;
 use App\Http\Controllers\Api\PosterController;
 use App\Http\Controllers\Api\SelfCareController;
 use App\Http\Controllers\ProfileController;
@@ -74,6 +75,8 @@ Route::prefix('v1')->group(function () {
             Route::match(['put', 'patch'], '/{id}/topic/{topicId}', [ModuleController::class, 'updateTopic']);
             Route::delete('/{id}/topic/{topicId}', [ModuleController::class, 'destroyTopic']);
             Route::get('/{id}/topic/{topicId}/pdf', [ModuleController::class, 'streamTopicPdf']);
+            Route::get('/{id}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'showForStudent']);
+            Route::post('/{id}/topic/{topicId}/quiz/attempts', [ModuleTopicQuizController::class, 'submitAttempt']);
             Route::get('/{id}/posttest', [ModuleController::class, 'getPosttestQuestions']);
             Route::post('/{id}/posttest', [ModuleController::class, 'submitPosttest']);
         });
@@ -87,6 +90,10 @@ Route::prefix('v1')->group(function () {
 
         // 4.3c Pengelolaan Soal Pre-Test (Per Modul) & Post-Test (Khusus Admin)
         Route::prefix('admin')->group(function () {
+            Route::get('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'showForAdmin']);
+            Route::put('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'saveForAdmin']);
+            Route::delete('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'destroyForAdmin']);
+
             Route::get('/pretest-questions', [AdminTestQuestionApiController::class, 'indexPretest']);
             Route::post('/pretest-questions', [AdminTestQuestionApiController::class, 'storePretest']);
             Route::put('/pretest-questions/{id}', [AdminTestQuestionApiController::class, 'updatePretest']);

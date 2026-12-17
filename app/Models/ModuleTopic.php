@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ModuleTopic extends Model
 {
@@ -47,6 +48,14 @@ class ModuleTopic extends Model
     public function progresses(): HasMany
     {
         return $this->hasMany(ModuleProgress::class);
+    }
+
+    /**
+     * @return HasOne<ModuleTopicQuiz, $this>
+     */
+    public function quiz(): HasOne
+    {
+        return $this->hasOne(ModuleTopicQuiz::class);
     }
 
     public function hasPdf(): bool

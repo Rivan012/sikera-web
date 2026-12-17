@@ -84,7 +84,10 @@ class ModuleController extends Controller
     public function show(Request $request, $id, EvaluationEligibilityService $eligibility)
     {
         $user = $request->user();
-        $module = EducationalModule::with(['topics' => fn ($q) => $q->orderBy('order_index')])->findOrFail($id);
+        $module = EducationalModule::with([
+            'topics' => fn ($query) => $query->orderBy('order_index')
+                ->with(['quiz' => fn ($quizQuery) => $quizQuery->withCount('questions')]),
+        ])->findOrFail($id);
 
         $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
             ->where('type', 'pre_test')
@@ -112,6 +115,10 @@ class ModuleController extends Controller
                 'pdf_url' => $tp->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$tp->id}/pdf") : null,
                 'pdf_original_name' => $tp->pdf_original_name,
                 'pdf_size' => $tp->pdf_size,
+                'quiz' => $tp->hasPdf() && $tp->quiz ? [
+                    'position' => $tp->quiz->position,
+                    'total_questions' => $tp->quiz->questions_count,
+                ] : null,
                 'is_completed' => in_array($tp->id, $completedTopicIds),
                 'is_locked' => ! $hasPretest,
             ];
@@ -523,6 +530,8 @@ class ModuleController extends Controller
      */
     private function formatTopicDetail(EducationalModule $module, ModuleTopic $topic): array
     {
+        $topic->loadMissing(['quiz' => fn ($query) => $query->withCount('questions')]);
+
         return [
             'id' => $topic->id,
             'topic_code' => $topic->topic_code,
@@ -536,6 +545,10 @@ class ModuleController extends Controller
             'youtube_embed_url' => $topic->youtube_video_id ? "https://www.youtube.com/embed/{$topic->youtube_video_id}" : null,
             'material_description' => $topic->material_description,
             'content_html' => $topic->content_html,
+            'quiz' => $topic->hasPdf() && $topic->quiz ? [
+                'position' => $topic->quiz->position,
+                'total_questions' => $topic->quiz->questions_count,
+            ] : null,
         ];
     }
 
