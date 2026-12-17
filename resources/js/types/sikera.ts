@@ -80,18 +80,22 @@ export interface SharedProps extends InertiaPageProps {
     errors: Record<string, string>;
 }
 
+export type QuestionAnswerFormat = 'multiple_choice' | 'likert';
+
 export interface QuestionOption {
     label: 'A' | 'B' | 'C' | 'D' | string;
     text: string;
+    points?: number;
 }
 
 export interface TestQuestionItem {
     id: number;
-    question_type: 'pre_test' | 'post_test';
-    module_target: number | null;
+    question_type?: 'pre_test' | 'post_test';
+    answer_format?: QuestionAnswerFormat;
+    module_target?: number | null;
     question_text: string;
     options: QuestionOption[];
-    correct_answer?: string;
+    correct_answer?: string | null;
     explanation?: string | null;
     created_at?: string;
     updated_at?: string;

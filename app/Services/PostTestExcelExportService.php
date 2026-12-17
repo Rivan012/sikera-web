@@ -134,16 +134,17 @@ class PostTestExcelExportService
             $correctCount = 0;
 
             foreach ($questions as $qItem) {
-                $ans = isset($rawAnswers[$qItem->id]) ? strtoupper((string) $rawAnswers[$qItem->id]) : '-';
+                $ans = isset($rawAnswers[$qItem->id]) ? strtoupper(trim((string) $rawAnswers[$qItem->id])) : '-';
                 $userAnswersList[] = $ans;
 
-                $isCorrect = ($ans !== '-' && $ans === strtoupper((string) $qItem->correct_answer));
-                if ($isCorrect) {
+                $scored = $qItem->scoreAnswer($ans === '-' ? null : $ans);
+                if ($scored['is_full_score']) {
                     $correctCount++;
-                    $binaryScoresList[] = 1;
-                } else {
-                    $binaryScoresList[] = 0;
                 }
+
+                $binaryScoresList[] = $qItem->isLikert()
+                    ? $scored['earned_points']
+                    : ($scored['is_full_score'] ? 1 : 0);
             }
 
             $modTargetText = $post->module_number ? "Modul {$post->module_number}" : 'Ujian Umum (4 Modul)';
@@ -193,13 +194,22 @@ class PostTestExcelExportService
             $no++;
         }
 
-        $questionsList = $questions->map(function ($q) {
+        $questionsList = $questions->map(function (TestQuestion $q): array {
+            $correctDisplay = $q->isLikert()
+                ? 'Skala Likert ('.implode(', ', array_map(
+                    fn (array $opt): string => $opt['label'].'='.($opt['points'] ?? 0),
+                    $q->options
+                )).')'
+                : ($q->correct_answer ?? '-');
+
             return [
                 'id' => $q->id,
+                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
+                'max_points' => $q->maxPoints(),
                 'module_target' => $q->module_target,
                 'question_text' => $q->question_text,
                 'options' => $q->options ?? [],
-                'correct_answer' => $q->correct_answer,
+                'correct_answer' => $correctDisplay,
                 'explanation' => $q->explanation ?? '',
             ];
         })->toArray();

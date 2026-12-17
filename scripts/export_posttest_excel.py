@@ -203,14 +203,15 @@ def create_excel(input_json_path, output_excel_path):
                 c.alignment = left_align
         ws3.row_dimensions[r_idx].height = 20
 
-    # Summary Row: Rata-Rata Tingkat Kesukaran (% Benar)
+    # Summary Row: Rata-Rata Tingkat Kesukaran (% Capaian / Benar)
     if biner_rows and q_count > 0:
         summary_row_idx = len(biner_rows) + 2
-        summary_vals = ["", "", "", "Tingkat Kesukaran (% Benar)", "", ""]
+        summary_vals = ["", "", "", "Tingkat Kesukaran (% Benar / Capaian)", "", ""]
         total_respondents = len(biner_rows)
         for q_i in range(q_count):
             q_sum = sum(r.get("binary_scores", [])[q_i] for r in biner_rows if len(r.get("binary_scores", [])) > q_i)
-            pct = round((q_sum / total_respondents) * 100, 1) if total_respondents > 0 else 0
+            q_max = max(1, int(questions[q_i].get("max_points", 1) or 1))
+            pct = round((q_sum / (total_respondents * q_max)) * 100, 1) if total_respondents > 0 else 0
             summary_vals.append(f"{pct}%")
         ws3.append(summary_vals)
         ws3.row_dimensions[summary_row_idx].height = 22
@@ -232,11 +233,15 @@ def create_excel(input_json_path, output_excel_path):
     ws4 = wb.create_sheet(title="Bank Soal & Kunci")
     ws4.views.sheetView[0].showGridLines = True
 
+    max_opt_count = max([4] + [len(q.get("options", [])) for q in questions])
+    opt_labels = [chr(65 + idx) for idx in range(min(max_opt_count, 26))]
+
     headers4 = [
-        "No.", "Modul Target", "Teks Pertanyaan",
-        "Pilihan A", "Pilihan B", "Pilihan C", "Pilihan D",
-        "Kunci Jawaban", "Pembahasan Ilmiah & Analisis Medis"
+        "No.", "Modul Target", "Bentuk Soal", "Teks Pertanyaan",
+        *[f"Pilihan {lbl}" for lbl in opt_labels],
+        "Kunci / Bobot Poin", "Pembahasan Ilmiah & Analisis Medis"
     ]
+    key_col_idx = 4 + len(opt_labels) + 1
 
     ws4.append(headers4)
     for col_idx in range(1, len(headers4) + 1):
@@ -248,17 +253,29 @@ def create_excel(input_json_path, output_excel_path):
     ws4.row_dimensions[1].height = 26
 
     for r_idx, q in enumerate(questions, start=2):
-        opts = {opt.get("label", "").upper(): opt.get("text", "") for opt in q.get("options", [])}
+        is_likert = q.get("answer_format") == "likert"
+        opts = {}
+        for opt in q.get("options", []):
+            lbl = str(opt.get("label", "")).upper()
+            txt = str(opt.get("text", ""))
+            if is_likert:
+                pts = opt.get("points", 0)
+                opts[lbl] = f"{txt} ({pts} poin)"
+            else:
+                opts[lbl] = txt
+
+        mod_target = q.get("module_target")
+        mod_label = f"Modul {mod_target}" if mod_target is not None else "Umum"
+        format_label = "Skala Likert" if is_likert else "Pilihan Ganda"
+
         ws4.append([
             r_idx - 1,
-            f"Modul {q.get('module_target', '-')}",
+            mod_label,
+            format_label,
             q.get("question_text", ""),
-            opts.get("A", "-"),
-            opts.get("B", "-"),
-            opts.get("C", "-"),
-            opts.get("D", "-"),
-            q.get("correct_answer", "-"),
-            q.get("explanation", "-")
+            *[opts.get(lbl, "-") for lbl in opt_labels],
+            q.get("correct_answer") or "-",
+            q.get("explanation") or "-"
         ])
 
         fill = zebra_fill if r_idx % 2 == 0 else PatternFill(fill_type=None)
@@ -267,9 +284,9 @@ def create_excel(input_json_path, output_excel_path):
             c.border = cell_border
             if fill.fill_type:
                 c.fill = fill
-            if c_idx in [1, 2, 8]:
+            if c_idx in [1, 2, 3, key_col_idx]:
                 c.alignment = center_align
-                if c_idx == 8:
+                if c_idx == key_col_idx:
                     c.font = bold_font
             else:
                 c.alignment = left_align

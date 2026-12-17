@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { EvaluationQuestionCard } from '@/components/evaluation/EvaluationQuestionCard';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -10,7 +11,6 @@ import { useCountdown } from '@/hooks/use-countdown';
 import { BookOpenIcon, CheckIcon, ClipboardCheckIcon, ClockIcon, LockIcon } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
 import type { PosttestGate, TestQuestionItem } from '@/types/sikera';
-import { cn } from '@/utils';
 
 interface ModuleCompletionItem {
     id: number;
@@ -258,51 +258,15 @@ export default function Posttest({ gate, preScore, questions, modulesProgress }:
                         )}
 
                         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                            {questions.map((q, index) => {
-                                const selected = form.data.answers[String(q.id)];
-                                return (
-                                    <Card key={q.id} size="sm">
-                                        <fieldset className="flex flex-col gap-3">
-                                            <legend className="text-sm leading-relaxed font-bold text-slate-900 sm:text-base dark:text-white">
-                                                <span className="mr-2 inline-flex rounded bg-teal-50 px-2 py-0.5 font-mono text-xs text-teal-800 dark:bg-teal-950 dark:text-teal-200">
-                                                    #{index + 1}
-                                                </span>
-                                                {q.question_text}
-                                            </legend>
-
-                                            <div className="flex flex-col gap-2">
-                                                {q.options.map((opt) => {
-                                                    const active = selected === opt.label;
-                                                    return (
-                                                        <label
-                                                            key={opt.label}
-                                                            className={cn(
-                                                                'flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-700 dark:focus-within:outline-teal-400',
-                                                                active
-                                                                    ? 'border-teal-700 bg-teal-50 text-slate-900 dark:border-teal-400 dark:bg-teal-950/60 dark:text-white'
-                                                                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800',
-                                                            )}
-                                                        >
-                                                            <input
-                                                                type="radio"
-                                                                name={`answers[${q.id}]`}
-                                                                value={opt.label}
-                                                                checked={active}
-                                                                onChange={() => selectOption(q.id, opt.label)}
-                                                                className="mt-0.5 size-4 shrink-0 border-slate-300 text-teal-700"
-                                                            />
-                                                            <span className="min-w-0 flex-1 leading-relaxed">
-                                                                <strong className="mr-1.5 font-bold">{opt.label}.</strong>
-                                                                {opt.text}
-                                                            </span>
-                                                        </label>
-                                                    );
-                                                })}
-                                            </div>
-                                        </fieldset>
-                                    </Card>
-                                );
-                            })}
+                            {questions.map((q, index) => (
+                                <EvaluationQuestionCard
+                                    key={q.id}
+                                    question={q}
+                                    index={index}
+                                    selectedAnswer={form.data.answers[String(q.id)]}
+                                    onSelect={selectOption}
+                                />
+                            ))}
 
                             <div className="flex justify-end pt-2">
                                 <Button type="submit" size="lg" disabled={form.processing}>

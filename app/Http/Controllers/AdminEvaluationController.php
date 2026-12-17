@@ -135,16 +135,32 @@ class AdminEvaluationController extends Controller
 
         $questionItems = [];
         $correctCount = 0;
+        $mcQuestionsCount = 0;
+        $mcCorrectCount = 0;
+        $likertQuestionsCount = 0;
+        $likertEarnedPoints = 0;
+        $likertMaxPoints = 0;
         $totalQuestions = count($questions);
 
         $number = 1;
         foreach ($questions as $qId => $q) {
-            $userAns = isset($rawAnswers[$qId]) ? strtoupper((string) $rawAnswers[$qId]) : null;
-            $correctAns = strtoupper((string) $q->correct_answer);
-            $isCorrect = ($userAns !== null && $userAns === $correctAns);
+            $userAns = isset($rawAnswers[$qId]) ? strtoupper(trim((string) $rawAnswers[$qId])) : null;
+            $scored = $q->scoreAnswer($userAns);
+            $isCorrect = $scored['is_full_score'];
 
             if ($isCorrect) {
                 $correctCount++;
+            }
+
+            if ($q->isLikert()) {
+                $likertQuestionsCount++;
+                $likertEarnedPoints += $scored['earned_points'];
+                $likertMaxPoints += $scored['max_points'];
+            } else {
+                $mcQuestionsCount++;
+                if ($isCorrect) {
+                    $mcCorrectCount++;
+                }
             }
 
             $comparisonAns = isset($comparisonRawAnswers[$qId]) ? strtoupper((string) $comparisonRawAnswers[$qId]) : null;
@@ -152,12 +168,15 @@ class AdminEvaluationController extends Controller
             $questionItems[] = [
                 'number' => $number++,
                 'id' => $q->id,
+                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                 'module_target' => $q->module_target,
                 'question_text' => $q->question_text,
                 'options' => $q->options ?? [],
                 'user_answer' => $userAns,
-                'correct_answer' => $correctAns,
+                'correct_answer' => $q->isLikert() ? null : strtoupper((string) $q->correct_answer),
                 'is_correct' => $isCorrect,
+                'earned_points' => $scored['earned_points'],
+                'max_points' => $scored['max_points'],
                 'explanation' => $q->explanation,
                 'comparison_answer' => $comparisonAns,
             ];
@@ -184,6 +203,11 @@ class AdminEvaluationController extends Controller
             'questionItems' => $questionItems,
             'correctCount' => $correctCount,
             'totalQuestions' => $totalQuestions,
+            'mcQuestionsCount' => $mcQuestionsCount,
+            'mcCorrectCount' => $mcCorrectCount,
+            'likertQuestionsCount' => $likertQuestionsCount,
+            'likertEarnedPoints' => $likertEarnedPoints,
+            'likertMaxPoints' => $likertMaxPoints,
             'comparisonScore' => $comparisonScore,
         ]);
     }

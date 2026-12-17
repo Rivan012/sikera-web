@@ -155,22 +155,24 @@ class ModuleController extends Controller
     public function getPretestQuestions($moduleId)
     {
         $module = EducationalModule::findOrFail($moduleId);
-        $questions = TestQuestion::preTest()->where('module_target', $module->module_number)->get()->map(function ($q) {
+        $questions = TestQuestion::preTest()->where('module_target', $module->module_number)->get()->map(function (TestQuestion $q): array {
             return [
                 'id' => $q->id,
+                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                 'module_target' => $q->module_target,
                 'question_text' => $q->question_text,
-                'options' => $q->options,
+                'options' => $q->publicOptions(),
             ];
         });
 
         if ($questions->isEmpty()) {
-            $questions = TestQuestion::preTest()->get()->map(function ($q) {
+            $questions = TestQuestion::preTest()->get()->map(function (TestQuestion $q): array {
                 return [
                     'id' => $q->id,
+                    'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                     'module_target' => $q->module_target,
                     'question_text' => $q->question_text,
-                    'options' => $q->options,
+                    'options' => $q->publicOptions(),
                 ];
             });
         }
@@ -214,22 +216,31 @@ class ModuleController extends Controller
         }
 
         $answers = $request->input('answers'); // { "1": "A", "2": "B" }
+        $rawAnswers = [];
+        $totalRatio = 0.0;
         $correctCount = 0;
 
         foreach ($questions as $q) {
-            $userAns = $answers[$q->id] ?? null;
-            if ($userAns && strtoupper($userAns) === strtoupper($q->correct_answer)) {
+            $rawVal = $answers[$q->id] ?? null;
+            $userAns = is_scalar($rawVal) ? strtoupper(trim((string) $rawVal)) : null;
+            if ($userAns !== null && $userAns !== '') {
+                $rawAnswers[$q->id] = $userAns;
+            }
+
+            $scored = $q->scoreAnswer($userAns);
+            $totalRatio += $scored['ratio'];
+            if ($scored['is_full_score']) {
                 $correctCount++;
             }
         }
 
-        $totalScore = count($questions) > 0 ? round(($correctCount / count($questions)) * 100) : 0;
+        $totalScore = count($questions) > 0 ? (int) round(($totalRatio / count($questions)) * 100) : 0;
 
         $pretest = EvaluationResponse::create([
             'user_id' => $user->id,
             'type' => 'pre_test',
             'module_number' => $module->module_number,
-            'raw_answers' => $answers,
+            'raw_answers' => $rawAnswers !== [] ? $rawAnswers : $answers,
             'scores_per_module' => ['Modul '.$module->module_number => $totalScore],
             'total_score' => $totalScore,
             'submitted_at' => now(),

@@ -62,8 +62,9 @@ class EvaluationApiController extends Controller
                 'total_questions' => $questions->count(),
                 'questions' => $questions->map(fn (TestQuestion $q): array => [
                     'id' => $q->id,
+                    'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                     'question_text' => $q->question_text,
-                    'options' => $q->options,
+                    'options' => $q->publicOptions(),
                 ]),
                 'posttest_gate' => $gate,
             ],
@@ -107,20 +108,25 @@ class EvaluationApiController extends Controller
 
         $answers = $request->input('answers');
         $rawAnswers = [];
+        $totalRatio = 0.0;
         $correctCount = 0;
 
         foreach ($questions as $q) {
-            $userAns = isset($answers[$q->id]) ? strtoupper(trim((string) $answers[$q->id])) : null;
+            $rawVal = $answers[$q->id] ?? null;
+            $userAns = is_scalar($rawVal) ? strtoupper(trim((string) $rawVal)) : null;
             if ($userAns !== null && $userAns !== '') {
                 $rawAnswers[$q->id] = $userAns;
             }
-            if ($userAns && $userAns === strtoupper($q->correct_answer)) {
+
+            $scored = $q->scoreAnswer($userAns);
+            $totalRatio += $scored['ratio'];
+            if ($scored['is_full_score']) {
                 $correctCount++;
             }
         }
 
         $postScore = $questions->isNotEmpty()
-            ? (int) round(($correctCount / $questions->count()) * 100)
+            ? (int) round(($totalRatio / $questions->count()) * 100)
             : 0;
 
         $preScore = $eligibility->calculateAggregatePretestScore($user);

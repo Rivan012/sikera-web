@@ -44,10 +44,11 @@ class AdminTestQuestionController extends Controller
             ->get()
             ->map(fn (TestQuestion $q): array => [
                 'id' => $q->id,
+                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                 'module_target' => $q->module_target,
                 'question_text' => $q->question_text,
                 'options' => $q->options,
-                'correct_answer' => strtoupper($q->correct_answer),
+                'correct_answer' => $q->correct_answer !== null ? strtoupper($q->correct_answer) : null,
                 'explanation' => $q->explanation,
             ]);
 
@@ -73,10 +74,11 @@ class AdminTestQuestionController extends Controller
 
         TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
+            'answer_format' => $validated['answer_format'],
             'module_target' => (int) $validated['module_target'],
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -91,10 +93,11 @@ class AdminTestQuestionController extends Controller
         $validated = $request->validated();
 
         $question->update([
+            'answer_format' => $validated['answer_format'],
             'module_target' => (int) $validated['module_target'],
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -130,9 +133,10 @@ class AdminTestQuestionController extends Controller
             ->get()
             ->map(fn (TestQuestion $q): array => [
                 'id' => $q->id,
+                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                 'question_text' => $q->question_text,
                 'options' => $q->options,
-                'correct_answer' => strtoupper($q->correct_answer),
+                'correct_answer' => $q->correct_answer !== null ? strtoupper($q->correct_answer) : null,
                 'explanation' => $q->explanation,
             ]);
 
@@ -149,10 +153,11 @@ class AdminTestQuestionController extends Controller
 
         TestQuestion::create([
             'question_type' => TestQuestion::TYPE_POSTTEST,
+            'answer_format' => $validated['answer_format'],
             'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -167,10 +172,11 @@ class AdminTestQuestionController extends Controller
         $validated = $request->validated();
 
         $question->update([
+            'answer_format' => $validated['answer_format'],
             'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 

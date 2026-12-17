@@ -63,8 +63,9 @@ class EvaluationController extends Controller
             ],
             'questions' => $questions->map(fn (TestQuestion $q): array => [
                 'id' => $q->id,
+                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                 'question_text' => $q->question_text,
-                'options' => $q->options,
+                'options' => $q->publicOptions(),
             ]),
         ]);
     }
@@ -92,18 +93,16 @@ class EvaluationController extends Controller
         }
 
         $rawAnswers = [];
-        $correctCount = 0;
+        $totalRatio = 0.0;
 
         foreach ($questions as $q) {
             $ans = strtoupper((string) ($submittedAnswers[$q->id] ?? ''));
             $rawAnswers[$q->id] = $ans;
-            if ($ans !== '' && $ans === strtoupper($q->correct_answer)) {
-                $correctCount++;
-            }
+            $totalRatio += $q->scoreAnswerRatio($ans);
         }
 
         $totalScore = $questions->isNotEmpty()
-            ? (int) round(($correctCount / $questions->count()) * 100)
+            ? (int) round(($totalRatio / $questions->count()) * 100)
             : 0;
 
         $pretest = EvaluationResponse::create([
@@ -151,8 +150,9 @@ class EvaluationController extends Controller
 
             $questions = $questionModels->map(fn (TestQuestion $q): array => [
                 'id' => $q->id,
+                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
                 'question_text' => $q->question_text,
-                'options' => $q->options,
+                'options' => $q->publicOptions(),
             ])->all();
         }
 
@@ -206,18 +206,16 @@ class EvaluationController extends Controller
         }
 
         $rawAnswers = [];
-        $correctCount = 0;
+        $totalRatio = 0.0;
 
         foreach ($questions as $q) {
             $ans = strtoupper((string) ($submittedAnswers[$q->id] ?? ''));
             $rawAnswers[$q->id] = $ans;
-            if ($ans !== '' && $ans === strtoupper($q->correct_answer)) {
-                $correctCount++;
-            }
+            $totalRatio += $q->scoreAnswerRatio($ans);
         }
 
         $postScore = $questions->isNotEmpty()
-            ? (int) round(($correctCount / $questions->count()) * 100)
+            ? (int) round(($totalRatio / $questions->count()) * 100)
             : 0;
 
         $preScore = $eligibility->calculateAggregatePretestScore($user);
@@ -259,8 +257,8 @@ class EvaluationController extends Controller
                 ? $answersPayload[$q->id]
                 : $request->input('q_'.$q->id);
 
-            if (is_string($val) && trim($val) !== '') {
-                $resolved[$q->id] = trim($val);
+            if (is_scalar($val) && trim((string) $val) !== '') {
+                $resolved[$q->id] = trim((string) $val);
             }
         }
 

@@ -5,7 +5,12 @@ import {
     DeleteQuestionDialog,
     type AdminQuestionRow,
 } from '@/components/admin/questions/QuestionDialogs';
-import { defaultQuestionOptions, QuestionOptionsFields } from '@/components/admin/questions/QuestionOptionsFields';
+import {
+    convertOptionsForFormat,
+    defaultQuestionOptions,
+    QuestionOptionsFields,
+} from '@/components/admin/questions/QuestionOptionsFields';
+import type { QuestionAnswerFormat } from '@/types/sikera';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -57,6 +62,7 @@ export default function Index({
 
     const form = useForm({
         module_target: String(selectedModule),
+        answer_format: 'multiple_choice' as QuestionAnswerFormat,
         question_text: '',
         options: defaultQuestionOptions(),
         correct_answer: 'A',
@@ -81,6 +87,7 @@ export default function Index({
         form.clearErrors();
         form.setData({
             module_target: String(selectedModule),
+            answer_format: 'multiple_choice',
             question_text: '',
             options: defaultQuestionOptions(),
             correct_answer: 'A',
@@ -90,16 +97,32 @@ export default function Index({
     };
 
     const openEdit = (item: AdminQuestionRow) => {
+        const format: QuestionAnswerFormat = item.answer_format === 'likert' ? 'likert' : 'multiple_choice';
         setEditing(item);
         form.clearErrors();
         form.setData({
             module_target: String(item.module_target ?? selectedModule),
+            answer_format: format,
             question_text: item.question_text,
             options: item.options,
-            correct_answer: item.options.some((option) => option.label === item.correct_answer) ? item.correct_answer : '',
+            correct_answer:
+                format === 'likert'
+                    ? ''
+                    : item.options.some((option) => option.label === item.correct_answer)
+                      ? (item.correct_answer ?? '')
+                      : '',
             explanation: item.explanation ?? '',
         });
         setDialogOpen(true);
+    };
+
+    const clearOptionErrors = () => {
+        const optionFields = form.data.options.flatMap((_, index) => [
+            `options.${index}.label` as const,
+            `options.${index}.text` as const,
+            `options.${index}.points` as const,
+        ]);
+        form.clearErrors('answer_format', 'options', 'correct_answer', ...optionFields);
     };
 
     const handleSubmit = (event: FormEvent) => {
@@ -235,7 +258,7 @@ export default function Index({
                             <EmptyState
                                 icon={<ClipboardListIcon className="size-8" />}
                                 title={`Belum ada soal Pre-Test pada Modul ${selectedModule}`}
-                                description="Tambahkan minimal satu soal pilihan ganda (A sampai D) untuk menguji pemahaman awal mahasiswa sebelum membuka modul ini."
+                                description="Tambahkan butir soal berbentuk Pilihan Ganda atau Skala Likert (poin 0 sampai 5) untuk mengukur kondisi awal mahasiswa sebelum membuka modul ini."
                                 action={
                                     <Button size="sm" onClick={openCreate}>
                                         <PlusIcon />
@@ -268,7 +291,7 @@ export default function Index({
                             {editing ? 'Edit Butir Soal Pre-Test' : `Tambah Soal Pre-Test Modul ${form.data.module_target}`}
                         </DialogTitle>
                         <DialogDescription>
-                            Pilih modul, lalu isi pertanyaan, pilihan jawaban, dan kuncinya.
+                            Pilih modul dan bentuk soal (Pilihan Ganda atau Skala Likert poin 0 sampai 5), lalu lengkapi pertanyaan dan opsinya.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -306,21 +329,40 @@ export default function Index({
 
                         <QuestionOptionsFields
                             id="pq-options"
+                            answerFormat={form.data.answer_format}
                             options={form.data.options}
                             correctAnswer={form.data.correct_answer}
                             errors={form.errors}
+                            onAnswerFormatChange={(nextFormat) => {
+                                clearOptionErrors();
+                                form.setData((data) => {
+                                    const nextOptions = convertOptionsForFormat(data.options, nextFormat);
+                                    return {
+                                        ...data,
+                                        answer_format: nextFormat,
+                                        options: nextOptions,
+                                        correct_answer:
+                                            nextFormat === 'likert'
+                                                ? ''
+                                                : nextOptions.some((option) => option.label === data.correct_answer)
+                                                  ? data.correct_answer
+                                                  : (nextOptions[0]?.label ?? 'A'),
+                                    };
+                                });
+                            }}
                             onOptionsChange={(options) => {
                                 if (options.length !== form.data.options.length) {
-                                    const optionFields = form.data.options.flatMap((_, index) => [
-                                        `options.${index}.label` as const,
-                                        `options.${index}.text` as const,
-                                    ]);
-                                    form.clearErrors('options', 'correct_answer', ...optionFields);
+                                    clearOptionErrors();
                                 }
                                 form.setData((data) => ({
                                     ...data,
                                     options,
-                                    correct_answer: options.some((option) => option.label === data.correct_answer) ? data.correct_answer : '',
+                                    correct_answer:
+                                        data.answer_format === 'likert'
+                                            ? ''
+                                            : options.some((option) => option.label === data.correct_answer)
+                                              ? data.correct_answer
+                                              : '',
                                 }));
                             }}
                             onCorrectAnswerChange={(answer) => form.setData('correct_answer', answer)}

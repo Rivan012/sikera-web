@@ -24,20 +24,36 @@ class AdminTestQuestionApiController extends Controller
         return null;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function payload(Request $request, ?TestQuestion $question = null): array
     {
-        $options = $request->input('options');
-        if (is_array($options)) {
-            $options = TestQuestion::normalizeOptions($options);
-        }
+        return StoreTestQuestionRequest::normalizePayload($request->all(), $request, $question);
+    }
 
-        $correctAnswer = $request->input('correct_answer');
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, list<string>>  $extraRules
+     */
+    private function makeValidator(array $data, array $extraRules = []): \Illuminate\Validation\Validator
+    {
+        $format = is_string($data['answer_format'] ?? null) ? $data['answer_format'] : null;
 
-        return [
-            ...$request->all(),
-            'options' => $options ?? StoreTestQuestionRequest::legacyOptions($request) ?? $question?->options,
-            'correct_answer' => is_string($correctAnswer) ? strtoupper(trim($correctAnswer)) : $correctAnswer,
-        ];
+        $validator = Validator::make(
+            $data,
+            [
+                ...$extraRules,
+                ...StoreTestQuestionRequest::rulesForFormat($format),
+            ],
+            StoreTestQuestionRequest::defaultMessages()
+        );
+
+        $validator->after(function (\Illuminate\Validation\Validator $validator) use ($data): void {
+            StoreTestQuestionRequest::validateLikertPoints($validator, $data);
+        });
+
+        return $validator;
     }
 
     public function indexPretest(Request $request): JsonResponse
@@ -70,9 +86,8 @@ class AdminTestQuestionApiController extends Controller
 
         $data = $this->payload($request);
 
-        $validator = Validator::make($data, [
+        $validator = $this->makeValidator($data, [
             'module_target' => ['required', 'integer', 'exists:educational_modules,module_number'],
-            ...StoreTestQuestionRequest::QUESTION_RULES,
         ]);
 
         if ($validator->fails()) {
@@ -87,10 +102,11 @@ class AdminTestQuestionApiController extends Controller
 
         $question = TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
+            'answer_format' => $validated['answer_format'],
             'module_target' => (int) $validated['module_target'],
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -114,9 +130,8 @@ class AdminTestQuestionApiController extends Controller
 
         $data = $this->payload($request, $question);
 
-        $validator = Validator::make($data, [
+        $validator = $this->makeValidator($data, [
             'module_target' => ['required', 'integer', 'exists:educational_modules,module_number'],
-            ...StoreTestQuestionRequest::QUESTION_RULES,
         ]);
 
         if ($validator->fails()) {
@@ -130,10 +145,11 @@ class AdminTestQuestionApiController extends Controller
         $validated = $validator->validated();
 
         $question->update([
+            'answer_format' => $validated['answer_format'],
             'module_target' => (int) $validated['module_target'],
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -188,9 +204,7 @@ class AdminTestQuestionApiController extends Controller
 
         $data = $this->payload($request);
 
-        $validator = Validator::make($data, [
-            ...StoreTestQuestionRequest::QUESTION_RULES,
-        ]);
+        $validator = $this->makeValidator($data);
 
         if ($validator->fails()) {
             return response()->json([
@@ -204,10 +218,11 @@ class AdminTestQuestionApiController extends Controller
 
         $question = TestQuestion::create([
             'question_type' => TestQuestion::TYPE_POSTTEST,
+            'answer_format' => $validated['answer_format'],
             'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 
@@ -231,9 +246,7 @@ class AdminTestQuestionApiController extends Controller
 
         $data = $this->payload($request, $question);
 
-        $validator = Validator::make($data, [
-            ...StoreTestQuestionRequest::QUESTION_RULES,
-        ]);
+        $validator = $this->makeValidator($data);
 
         if ($validator->fails()) {
             return response()->json([
@@ -246,10 +259,11 @@ class AdminTestQuestionApiController extends Controller
         $validated = $validator->validated();
 
         $question->update([
+            'answer_format' => $validated['answer_format'],
             'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
-            'correct_answer' => $validated['correct_answer'],
+            'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
             'explanation' => $validated['explanation'] ?? null,
         ]);
 

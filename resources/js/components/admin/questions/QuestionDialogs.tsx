@@ -10,15 +10,16 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { CheckIcon, PencilIcon, TrashBinIcon } from '@/icons';
-import type { QuestionOption } from '@/types/sikera';
+import type { QuestionAnswerFormat, QuestionOption } from '@/types/sikera';
 import { cn } from '@/utils';
 
 export interface AdminQuestionRow {
     id: number;
+    answer_format?: QuestionAnswerFormat;
     module_target?: number | null;
     question_text: string;
     options: QuestionOption[];
-    correct_answer: string;
+    correct_answer: string | null;
     explanation: string | null;
 }
 
@@ -35,6 +36,11 @@ export function AdminQuestionCard({
     onEdit: (item: AdminQuestionRow) => void;
     onDelete: (item: AdminQuestionRow) => void;
 }) {
+    const isLikert = item.answer_format === 'likert';
+    const maxPoints = isLikert
+        ? item.options.reduce((highest, opt) => Math.max(highest, opt.points ?? 0), 0)
+        : 1;
+
     return (
         <Card size="sm" className="gap-3.5">
             <div className="flex items-start justify-between gap-3">
@@ -44,7 +50,14 @@ export function AdminQuestionCard({
                             Soal #{index + 1}
                         </span>
                         {moduleLabel && <Badge color="info" size="sm">{moduleLabel}</Badge>}
-                        <Badge color="success" size="sm">Kunci: {item.correct_answer}</Badge>
+                        {isLikert ? (
+                            <Badge color="primary" size="sm">Skala Likert (Maks {maxPoints} poin)</Badge>
+                        ) : (
+                            <>
+                                <Badge color="gray" size="sm">Pilihan Ganda</Badge>
+                                <Badge color="success" size="sm">Kunci: {item.correct_answer ?? '-'}</Badge>
+                            </>
+                        )}
                     </div>
                     <p className="mt-2 text-sm leading-relaxed font-bold text-slate-900 sm:text-base dark:text-white">
                         {item.question_text}
@@ -75,20 +88,37 @@ export function AdminQuestionCard({
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {item.options.map((opt) => {
-                    const isCorrect = opt.label.toUpperCase() === item.correct_answer.toUpperCase();
+                    const isCorrect = !isLikert && opt.label.toUpperCase() === (item.correct_answer ?? '').toUpperCase();
+                    const isHighestLikert = isLikert && maxPoints > 0 && (opt.points ?? 0) === maxPoints;
+
                     return (
                         <div
                             key={opt.label}
                             className={cn(
-                                'flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed sm:text-sm',
-                                isCorrect
+                                'flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed sm:text-sm',
+                                isCorrect || isHighestLikert
                                     ? 'border-emerald-300 bg-emerald-50 font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-100'
                                     : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
                             )}
                         >
-                            <span className="font-bold">{opt.label}.</span>
-                            <span className="min-w-0 flex-1">{opt.text}</span>
-                            {isCorrect && <CheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-300" />}
+                            <div className="flex min-w-0 flex-1 items-start gap-2">
+                                <span className="font-bold">{opt.label}.</span>
+                                <span className="min-w-0 flex-1">{opt.text}</span>
+                            </div>
+                            {isLikert ? (
+                                <span
+                                    className={cn(
+                                        'shrink-0 rounded px-1.5 py-0.5 font-mono text-xs font-semibold',
+                                        isHighestLikert
+                                            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100'
+                                            : 'bg-slate-200/80 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
+                                    )}
+                                >
+                                    {opt.points ?? 0} poin
+                                </span>
+                            ) : (
+                                isCorrect && <CheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                            )}
                         </div>
                     );
                 })}
