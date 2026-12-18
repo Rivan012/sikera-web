@@ -19,16 +19,24 @@ interface ModuleCompletionItem {
     completed_topics: number;
     total_topics: number;
     is_completed: boolean;
+    pretest_score?: number | null;
 }
 
 interface PosttestPageProps {
     gate: PosttestGate;
     preScore: number;
+    hasAnyPretest?: boolean;
     questions: TestQuestionItem[];
     modulesProgress: ModuleCompletionItem[];
 }
 
-export default function Posttest({ gate, preScore, questions, modulesProgress }: PosttestPageProps) {
+export default function Posttest({
+    gate,
+    preScore,
+    hasAnyPretest = false,
+    questions,
+    modulesProgress,
+}: PosttestPageProps) {
     const [clientError, setClientError] = useState<string | null>(null);
     const form = useForm<{ answers: Record<string, string> }>({
         answers: {},
@@ -87,19 +95,19 @@ export default function Posttest({ gate, preScore, questions, modulesProgress }:
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center dark:border-slate-700 dark:bg-slate-900">
                                     <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Rata-rata Pre-Test</p>
-                                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-                                        {gate.latest_posttest.pre_score}
+                                    <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+                                        {gate.latest_posttest.pre_score}/100
                                     </p>
                                 </div>
                                 <div className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-center dark:border-teal-800 dark:bg-teal-950/60">
-                                    <p className="text-xs font-medium text-teal-800 dark:text-teal-200">Skor Post-Test</p>
-                                    <p className="mt-1 text-2xl font-bold text-teal-900 dark:text-teal-100">
-                                        {gate.latest_posttest.total_score}
+                                    <p className="text-xs font-medium text-teal-800 dark:text-teal-200">Nilai Post-Test</p>
+                                    <p className="mt-1 text-2xl font-bold tabular-nums text-teal-900 dark:text-teal-100">
+                                        {gate.latest_posttest.total_score}/100
                                     </p>
                                 </div>
                                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center dark:border-emerald-800 dark:bg-emerald-950/60">
                                     <p className="text-xs font-medium text-emerald-800 dark:text-emerald-200">Indeks N-Gain</p>
-                                    <p className="mt-1 text-2xl font-bold text-emerald-900 dark:text-emerald-100">
+                                    <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-900 dark:text-emerald-100">
                                         {gate.latest_posttest.n_gain_score ?? 0}
                                     </p>
                                 </div>
@@ -110,6 +118,34 @@ export default function Posttest({ gate, preScore, questions, modulesProgress }:
                                     </p>
                                 </div>
                             </div>
+
+                            {modulesProgress.length > 0 && (
+                                <div className="flex flex-col gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
+                                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                        Rincian Nilai Pre-Test per Modul
+                                    </p>
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                        {modulesProgress.map((mod) => (
+                                            <div
+                                                key={mod.id}
+                                                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900/60"
+                                            >
+                                                <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-100">
+                                                    Modul {mod.module_number}: {mod.title}
+                                                </span>
+                                                <Badge
+                                                    color={mod.pretest_score !== null && mod.pretest_score !== undefined ? 'info' : 'gray'}
+                                                    size="sm"
+                                                >
+                                                    {mod.pretest_score !== null && mod.pretest_score !== undefined
+                                                        ? `${mod.pretest_score}/100`
+                                                        : 'Belum ada'}
+                                                </Badge>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="flex flex-wrap justify-end gap-2">
                                 <Link href="/modules" className={buttonVariants({ variant: 'outline' })}>
@@ -146,12 +182,20 @@ export default function Posttest({ gate, preScore, questions, modulesProgress }:
                                         className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center dark:border-slate-700"
                                     >
                                         <div>
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
                                                 <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
                                                     Modul {mod.module_number}
                                                 </span>
                                                 <Badge color={mod.is_completed ? 'success' : 'warning'} size="sm">
                                                     {mod.completed_topics}/{mod.total_topics} subbab
+                                                </Badge>
+                                                <Badge
+                                                    color={mod.pretest_score !== null && mod.pretest_score !== undefined ? 'info' : 'gray'}
+                                                    size="sm"
+                                                >
+                                                    {mod.pretest_score !== null && mod.pretest_score !== undefined
+                                                        ? `Pre-Test: ${mod.pretest_score}/100`
+                                                        : 'Pre-Test: Belum'}
                                                 </Badge>
                                             </div>
                                             <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{mod.title}</p>
@@ -168,6 +212,14 @@ export default function Posttest({ gate, preScore, questions, modulesProgress }:
                                         </Link>
                                     </div>
                                 ))}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                                <span>
+                                    Rata-rata nilai Pre-Test saat ini:{' '}
+                                    <strong>{hasAnyPretest ? `${preScore}/100` : 'Belum ada'}</strong>
+                                </span>
+                                <span>Nilai Post-Test: Menunggu seluruh modul tuntas</span>
                             </div>
                         </CardContent>
                     </Card>

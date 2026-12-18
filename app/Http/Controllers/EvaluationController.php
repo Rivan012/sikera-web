@@ -94,11 +94,16 @@ class EvaluationController extends Controller
 
         $rawAnswers = [];
         $totalRatio = 0.0;
+        $correctCount = 0;
 
         foreach ($questions as $q) {
             $ans = strtoupper((string) ($submittedAnswers[$q->id] ?? ''));
             $rawAnswers[$q->id] = $ans;
-            $totalRatio += $q->scoreAnswerRatio($ans);
+            $scored = $q->scoreAnswer($ans);
+            $totalRatio += $scored['ratio'];
+            if ($scored['is_full_score']) {
+                $correctCount++;
+            }
         }
 
         $totalScore = $questions->isNotEmpty()
@@ -121,7 +126,13 @@ class EvaluationController extends Controller
         GoogleSheetsSyncService::syncPretestSubmission($user, $pretest);
 
         return redirect()->route('modules.show', $module->id)
-            ->with('success', 'Pre-Test Modul '.$module->module_number.' selesai (Skor: '.$totalScore.'/100). Materi modul kini terbuka.');
+            ->with('success', 'Pre-Test Modul '.$module->module_number.' selesai (Skor: '.$totalScore.'/100). Materi modul kini terbuka.')
+            ->with('pretest_result', [
+                'module_number' => $module->module_number,
+                'score' => $totalScore,
+                'correct_count' => $correctCount,
+                'total_questions' => $questions->count(),
+            ]);
     }
 
     public function showModulePosttest(): RedirectResponse
@@ -139,7 +150,8 @@ class EvaluationController extends Controller
     {
         $user = Auth::user();
         $gate = $eligibility->syncAllModulesCompletion($user);
-        $preScore = $eligibility->calculateAggregatePretestScore($user);
+        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $preScore = $preSummary['avg_score'] ?? 0.0;
 
         $questions = [];
         if ($gate['is_posttest_unlocked']) {
@@ -159,7 +171,7 @@ class EvaluationController extends Controller
         $modulesProgress = EducationalModule::with(['topics:id,educational_module_id'])
             ->orderBy('module_number')
             ->get()
-            ->map(function (EducationalModule $m) use ($user): array {
+            ->map(function (EducationalModule $m) use ($user, $eligibility, $preSummary): array {
                 $topicIds = $m->topics->pluck('id');
                 $done = $topicIds->isEmpty()
                     ? 0
@@ -172,12 +184,14 @@ class EvaluationController extends Controller
                     'completed_topics' => $done,
                     'total_topics' => $topicIds->count(),
                     'is_completed' => $topicIds->isNotEmpty() && $done >= $topicIds->count(),
+                    'pretest_score' => $eligibility->resolveModulePretestScore($preSummary, $m->module_number),
                 ];
             });
 
         return Inertia::render('Evaluation/Posttest', [
             'gate' => $gate,
             'preScore' => $preScore,
+            'hasAnyPretest' => $preSummary['completed_count'] > 0,
             'questions' => $questions,
             'modulesProgress' => $modulesProgress,
         ]);

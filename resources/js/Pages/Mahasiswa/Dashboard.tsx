@@ -27,6 +27,7 @@ interface DashboardModule {
     topics_count: number;
     completed_topics: number;
     has_pretest: boolean;
+    pretest_score?: number | null;
 }
 
 interface MahasiswaDashboardProps {
@@ -43,6 +44,7 @@ interface MahasiswaDashboardProps {
         advice: string;
     } | null;
     avgPreScore: number;
+    hasAnyPretest?: boolean;
     posttestGate: PosttestGate;
 }
 
@@ -51,6 +53,7 @@ export default function Dashboard({
     latestPeriod,
     latestBmi,
     avgPreScore,
+    hasAnyPretest = false,
     posttestGate,
 }: MahasiswaDashboardProps) {
     const { auth } = usePage<SharedProps>().props;
@@ -97,14 +100,24 @@ export default function Dashboard({
                                 <ProgressBar value={overallPct} label="Progres keseluruhan subbab modul" />
                             </div>
 
-                            <div className="grid grid-cols-3 gap-3 border-t border-teal-200/80 pt-4 dark:border-teal-800/60">
+                            <div className="grid grid-cols-2 gap-3 border-t border-teal-200/80 pt-4 sm:grid-cols-4 dark:border-teal-800/60">
                                 <div>
                                     <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Poin Belajar</p>
                                     <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">{user?.points ?? 0} pt</p>
                                 </div>
                                 <div>
-                                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Rata-rata Pre-Test</p>
-                                    <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">{avgPreScore}</p>
+                                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Nilai Pre-Test</p>
+                                    <p className="mt-0.5 text-lg font-bold tabular-nums text-slate-900 dark:text-white">
+                                        {hasAnyPretest ? `${avgPreScore}/100` : 'Belum ada'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Nilai Post-Test</p>
+                                    <p className="mt-0.5 text-lg font-bold tabular-nums text-teal-800 dark:text-teal-200">
+                                        {posttestGate.latest_posttest
+                                            ? `${posttestGate.latest_posttest.total_score}/100`
+                                            : 'Belum ada'}
+                                    </p>
                                 </div>
                                 <div>
                                     <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Modul Tuntas</p>
@@ -215,10 +228,17 @@ export default function Dashboard({
                                 return (
                                     <Card key={mod.id} size="sm" className="justify-between">
                                         <div className="flex flex-col gap-3">
-                                            <div className="flex items-start justify-between gap-2">
-                                                <Badge color={isDone ? 'success' : mod.has_pretest ? 'primary' : 'warning'}>
-                                                    {isDone ? 'Modul Tuntas' : mod.has_pretest ? 'Materi Terbuka' : 'Wajib Pre-Test'}
-                                                </Badge>
+                                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <Badge color={isDone ? 'success' : mod.has_pretest ? 'primary' : 'warning'}>
+                                                        {isDone ? 'Modul Tuntas' : mod.has_pretest ? 'Materi Terbuka' : 'Wajib Pre-Test'}
+                                                    </Badge>
+                                                    {mod.pretest_score !== null && mod.pretest_score !== undefined && (
+                                                        <Badge color="info" size="sm">
+                                                            Pre-Test: {mod.pretest_score}/100
+                                                        </Badge>
+                                                    )}
+                                                </div>
                                                 <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                                                     <ClockIcon className="size-3.5" />
                                                     {mod.estimated_time || '15 Menit'}

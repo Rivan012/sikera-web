@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { BulkQuestionImportDialog } from '@/components/admin/questions/BulkQuestionImportDialog';
 import {
     AdminQuestionCard,
     DeleteQuestionDialog,
@@ -28,7 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { BookOpenIcon, ClipboardListIcon, PlusIcon, SearchIcon } from '@/icons';
+import { BookOpenIcon, ClipboardListIcon, DownloadIcon, PlusIcon, SearchIcon, UploadIcon } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { cn } from '@/utils';
 
@@ -56,6 +57,7 @@ export default function Index({
 }: AdminPretestProps) {
     const [search, setSearch] = useState(searchQuery);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const [editing, setEditing] = useState<AdminQuestionRow | null>(null);
     const [deleting, setDeleting] = useState<AdminQuestionRow | null>(null);
     const [busyDelete, setBusyDelete] = useState(false);
@@ -163,10 +165,23 @@ export default function Index({
                         Ke Kelola Post-Test
                     </Link>
                     {modules.length > 0 && (
-                        <Button size="sm" onClick={openCreate}>
-                            <PlusIcon />
-                            Tambah Soal Modul {selectedModule}
-                        </Button>
+                        <>
+                            <a
+                                href="/admin/pretest-questions/template"
+                                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                            >
+                                <DownloadIcon />
+                                Template Pre-Test
+                            </a>
+                            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                                <UploadIcon />
+                                Unggah Soal Excel
+                            </Button>
+                            <Button size="sm" onClick={openCreate}>
+                                <PlusIcon />
+                                Tambah Soal Modul {selectedModule}
+                            </Button>
+                        </>
                     )}
                 </div>
             }
@@ -260,10 +275,16 @@ export default function Index({
                                 title={`Belum ada soal Pre-Test pada Modul ${selectedModule}`}
                                 description="Tambahkan butir soal berbentuk Pilihan Ganda atau Skala Likert (poin 0 sampai 5) untuk mengukur kondisi awal mahasiswa sebelum membuka modul ini."
                                 action={
-                                    <Button size="sm" onClick={openCreate}>
-                                        <PlusIcon />
-                                        Tambah Soal Pertama Modul {selectedModule}
-                                    </Button>
+                                    <div className="flex flex-wrap justify-center gap-2">
+                                        <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                                            <UploadIcon />
+                                            Unggah Soal Excel
+                                        </Button>
+                                        <Button size="sm" onClick={openCreate}>
+                                            <PlusIcon />
+                                            Tambah Soal Pertama Modul {selectedModule}
+                                        </Button>
+                                    </div>
                                 }
                             />
                         ) : (
@@ -390,6 +411,15 @@ export default function Index({
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <BulkQuestionImportDialog
+                open={importOpen}
+                onOpenChange={setImportOpen}
+                mode="pretest"
+                importUrl="/admin/pretest-questions/import"
+                templateUrl="/admin/pretest-questions/template"
+                defaultModuleTarget={selectedModule}
+            />
 
             <DeleteQuestionDialog
                 question={deleting}

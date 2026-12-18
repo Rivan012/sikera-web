@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\BmiLog;
 use App\Models\EducationalModule;
-use App\Models\EvaluationResponse;
 use App\Models\ModuleProgress;
 use App\Models\PeriodLog;
 use App\Services\EvaluationEligibilityService;
@@ -29,15 +28,11 @@ class MahasiswaDashboardController extends Controller
             ->pluck('module_topic_id')
             ->flip();
 
-        $moduleItems = $modules->map(function (EducationalModule $m) use ($user, $completedTopicIds): array {
+        $preSummary = $eligibility->getPretestScoresByModule($user);
+
+        $moduleItems = $modules->map(function (EducationalModule $m) use ($completedTopicIds, $eligibility, $preSummary): array {
             $doneCount = $m->topics->filter(fn ($t): bool => $completedTopicIds->has($t->id))->count();
-            $hasPretest = EvaluationResponse::where('user_id', $user->id)
-                ->where('type', 'pre_test')
-                ->where(function ($q) use ($m): void {
-                    $q->where('module_number', $m->module_number)
-                        ->orWhereNull('module_number');
-                })
-                ->exists();
+            $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $m->module_number);
 
             return [
                 'id' => $m->id,
@@ -46,7 +41,8 @@ class MahasiswaDashboardController extends Controller
                 'estimated_time' => $m->estimated_time,
                 'topics_count' => $m->topics_count,
                 'completed_topics' => $doneCount,
-                'has_pretest' => $hasPretest,
+                'has_pretest' => $pretestScore !== null,
+                'pretest_score' => $pretestScore,
             ];
         });
 
@@ -54,7 +50,7 @@ class MahasiswaDashboardController extends Controller
         $latestBmi = BmiLog::where('user_id', $user->id)->latest()->first();
 
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
-        $avgPreScore = $eligibility->calculateAggregatePretestScore($user);
+        $avgPreScore = $preSummary['avg_score'] ?? 0.0;
 
         return Inertia::render('Mahasiswa/Dashboard', [
             'modules' => $moduleItems,
@@ -70,6 +66,7 @@ class MahasiswaDashboardController extends Controller
                 'advice' => $latestBmi->advice,
             ] : null,
             'avgPreScore' => $avgPreScore,
+            'hasAnyPretest' => $preSummary['completed_count'] > 0,
             'posttestGate' => $posttestGate,
         ]);
     }

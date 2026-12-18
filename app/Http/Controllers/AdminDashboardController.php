@@ -8,6 +8,7 @@ use App\Models\PeriodLog;
 use App\Models\TestQuestion;
 use App\Models\User;
 use App\Models\UserDailyActivity;
+use App\Services\EvaluationEligibilityService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -15,7 +16,7 @@ use Inertia\Response;
 
 class AdminDashboardController extends Controller
 {
-    public function index(): Response
+    public function index(EvaluationEligibilityService $eligibility): Response
     {
         if (! Auth::check() || ! Auth::user()->isAdmin()) {
             abort(403);
@@ -69,20 +70,40 @@ class AdminDashboardController extends Controller
             ->groupBy('fakultas')
             ->get();
 
-        $recentEvaluations = EvaluationResponse::with('user')
+        $recentModels = EvaluationResponse::with('user')
             ->latest('submitted_at')
             ->take(10)
-            ->get()
-            ->map(fn (EvaluationResponse $ev): array => [
+            ->get();
+        $recentUserSummaries = $eligibility->summarizeUsersEvaluations(
+            $recentModels->pluck('user_id')->filter()->unique()->all()
+        );
+
+        $recentEvaluations = $recentModels->map(function (EvaluationResponse $ev) use ($recentUserSummaries): array {
+            $summary = $recentUserSummaries[$ev->user_id] ?? null;
+            $preScore = $ev->type === 'pre_test'
+                ? (float) $ev->total_score
+                : ($summary['avg_pre_score'] ?? null);
+            $postScore = $ev->type === 'post_test'
+                ? (int) $ev->total_score
+                : ($summary['post_score'] ?? null);
+            $pairedNGain = $ev->n_gain_score !== null
+                ? (float) $ev->n_gain_score
+                : ($summary['n_gain_score'] ?? null);
+
+            return [
                 'id' => $ev->id,
                 'type' => $ev->type,
                 'module_number' => $ev->module_number,
                 'total_score' => $ev->total_score,
+                'pre_score' => $preScore,
+                'post_score' => $postScore,
                 'n_gain_score' => $ev->n_gain_score,
+                'paired_n_gain' => $pairedNGain,
                 'submitted_at' => $ev->submitted_at?->format('d M Y, H:i'),
                 'user_name' => $ev->user?->name ?? 'Mahasiswa',
                 'user_nim' => $ev->user?->nim ?? '-',
-            ]);
+            ];
+        });
 
         return Inertia::render('Admin/Dashboard', [
             'totalMahasiswa' => $totalMahasiswa,

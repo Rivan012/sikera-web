@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\BmiLog;
 use App\Models\CaseStudy;
 use App\Models\EducationalModule;
-use App\Models\EvaluationResponse;
 use App\Models\ForumThread;
 use App\Models\KesproFeed;
 use App\Models\ModuleProgress;
@@ -24,13 +23,14 @@ class DashboardController extends Controller
         $user = $request->user();
         $isFemale = ($user->gender === 'P');
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
+        $preSummary = $eligibility->getPretestScoresByModule($user);
 
         // 1. Modul Pembelajaran & Progress
         $modules = EducationalModule::with('topics:id,educational_module_id')
             ->withCount('topics')
             ->orderBy('module_number')
             ->get()
-            ->map(function ($mod) use ($user, $posttestGate) {
+            ->map(function ($mod) use ($user, $posttestGate, $eligibility, $preSummary) {
                 $topicIds = $mod->topics->pluck('id');
                 $completedCount = $topicIds->isEmpty()
                     ? 0
@@ -39,13 +39,8 @@ class DashboardController extends Controller
                         ->where('is_completed', true)
                         ->count();
 
-                $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
-                    ->where('type', 'pre_test')
-                    ->where(function ($q) use ($mod) {
-                        $q->where('module_number', $mod->module_number)
-                            ->orWhereNull('module_number');
-                    })
-                    ->exists();
+                $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $mod->module_number);
+                $hasPretest = $user->isAdmin() || $pretestScore !== null;
 
                 return [
                     'id' => $mod->id,
@@ -58,7 +53,9 @@ class DashboardController extends Controller
                     'completed_topics' => $completedCount,
                     'progress_percentage' => $mod->topics_count > 0 ? round(($completedCount / $mod->topics_count) * 100) : 0,
                     'has_pretest' => $hasPretest,
+                    'pretest_score' => $pretestScore,
                     'has_posttest' => $posttestGate['has_completed_posttest'],
+                    'posttest_score' => $posttestGate['latest_posttest']['total_score'] ?? null,
                     'n_gain' => $posttestGate['latest_posttest']['n_gain_score'] ?? null,
                 ];
             });

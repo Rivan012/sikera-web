@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ImportTestQuestionsRequest;
 use App\Http\Requests\StorePosttestQuestionRequest;
 use App\Http\Requests\StorePretestQuestionRequest;
 use App\Models\EducationalModule;
 use App\Models\TestQuestion;
+use App\Services\TestQuestionExcelImportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 class AdminTestQuestionController extends Controller
 {
@@ -195,5 +200,121 @@ class AdminTestQuestionController extends Controller
         return redirect()
             ->route('admin.posttest-questions.index')
             ->with('success', 'Butir soal Post-Test umum berhasil dihapus.');
+    }
+
+    public function downloadPretestTemplate(): BinaryFileResponse
+    {
+        $this->authorizeAdmin();
+
+        $filePath = public_path('templates/format_soal_pretest_sikera.xlsx');
+        if (! file_exists($filePath)) {
+            abort(404, 'Berkas template soal Pre-Test Excel belum tersedia.');
+        }
+
+        return response()->download($filePath, 'Format_Soal_Pretest_SIKERA.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function importPretest(
+        ImportTestQuestionsRequest $request,
+        TestQuestionExcelImportService $importService,
+    ): RedirectResponse {
+        $defaultModule = $request->filled('default_module_target')
+            ? (int) $request->input('default_module_target')
+            : null;
+
+        try {
+            $result = $importService->import(
+                filePath: $request->file('excel_file')->getRealPath(),
+                questionType: TestQuestion::TYPE_PRETEST,
+                overwriteExisting: $request->shouldOverwrite(),
+                defaultModuleTarget: $defaultModule,
+            );
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            return back()->withErrors([
+                'excel_file' => 'Gagal memproses berkas Excel: '.$e->getMessage(),
+            ]);
+        }
+
+        $redirectModule = $defaultModule !== null && in_array($defaultModule, $result['modules_affected'], true)
+            ? $defaultModule
+            : ($result['modules_affected'][0] ?? $defaultModule ?? 1);
+
+        return redirect()
+            ->route('admin.pretest-questions.index', ['module' => $redirectModule])
+            ->with('success', $this->buildImportSummaryMessage('Pre-Test', $result));
+    }
+
+    public function downloadPosttestTemplate(): BinaryFileResponse
+    {
+        $this->authorizeAdmin();
+
+        $filePath = public_path('templates/format_soal_posttest_sikera.xlsx');
+        if (! file_exists($filePath)) {
+            abort(404, 'Berkas template soal Post-Test Excel belum tersedia.');
+        }
+
+        return response()->download($filePath, 'Format_Soal_Posttest_SIKERA.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function importPosttest(
+        ImportTestQuestionsRequest $request,
+        TestQuestionExcelImportService $importService,
+    ): RedirectResponse {
+        try {
+            $result = $importService->import(
+                filePath: $request->file('excel_file')->getRealPath(),
+                questionType: TestQuestion::TYPE_POSTTEST,
+                overwriteExisting: $request->shouldOverwrite(),
+            );
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            return back()->withErrors([
+                'excel_file' => 'Gagal memproses berkas Excel: '.$e->getMessage(),
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.posttest-questions.index')
+            ->with('success', $this->buildImportSummaryMessage('Post-Test', $result));
+    }
+
+    /**
+     * @param  array{
+     *     created: int,
+     *     updated: int,
+     *     skipped: int,
+     *     total_rows: int,
+     *     modules_affected: list<int>
+     * }  $result
+     */
+    private function buildImportSummaryMessage(string $label, array $result): string
+    {
+        $parts = [];
+        if ($result['created'] > 0) {
+            $parts[] = $result['created'].' soal baru ditambahkan';
+        }
+        if ($result['updated'] > 0) {
+            $parts[] = $result['updated'].' soal diperbarui';
+        }
+        if ($result['skipped'] > 0) {
+            $parts[] = $result['skipped'].' soal duplikat dilewati';
+        }
+
+        $detail = $parts !== [] ? implode(', ', $parts) : 'tidak ada perubahan data';
+
+        if ($label === 'Pre-Test' && $result['modules_affected'] !== []) {
+            $moduleCount = count($result['modules_affected']);
+
+            return "Unggah soal {$label} selesai: {$detail} pada {$moduleCount} modul.";
+        }
+
+        return "Unggah soal {$label} selesai: {$detail}.";
     }
 }

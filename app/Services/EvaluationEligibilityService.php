@@ -123,6 +123,174 @@ class EvaluationEligibilityService
     }
 
     /**
+     * Ambil ringkasan skor Pre-Test per modul milik seorang pengguna dalam satu kueri.
+     *
+     * @return array{
+     *     by_module: array<int, array{score: int, submitted_at: ?string}>,
+     *     general_score: ?int,
+     *     avg_score: ?float,
+     *     completed_count: int
+     * }
+     */
+    public function getPretestScoresByModule(User $user): array
+    {
+        $responses = EvaluationResponse::where('user_id', $user->id)
+            ->where('type', 'pre_test')
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $byModule = [];
+        $generalScore = null;
+
+        foreach ($responses as $response) {
+            if ($response->module_number !== null) {
+                $moduleNumber = (int) $response->module_number;
+                if (! isset($byModule[$moduleNumber])) {
+                    $byModule[$moduleNumber] = [
+                        'score' => (int) $response->total_score,
+                        'submitted_at' => $response->submitted_at?->format('d M Y, H:i'),
+                    ];
+                }
+            } elseif ($generalScore === null) {
+                $generalScore = (int) $response->total_score;
+            }
+        }
+
+        if ($byModule !== []) {
+            $scores = array_column($byModule, 'score');
+            $avgScore = round(array_sum($scores) / count($scores), 1);
+            $completedCount = count($byModule);
+        } elseif ($generalScore !== null) {
+            $avgScore = (float) $generalScore;
+            $completedCount = 1;
+        } else {
+            $avgScore = null;
+            $completedCount = 0;
+        }
+
+        return [
+            'by_module' => $byModule,
+            'general_score' => $generalScore,
+            'avg_score' => $avgScore,
+            'completed_count' => $completedCount,
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     by_module: array<int, array{score: int, submitted_at: ?string}>,
+     *     general_score: ?int,
+     *     avg_score: ?float,
+     *     completed_count: int
+     * }  $preSummary
+     */
+    public function resolveModulePretestScore(array $preSummary, int $moduleNumber): ?int
+    {
+        if (isset($preSummary['by_module'][$moduleNumber])) {
+            return $preSummary['by_module'][$moduleNumber]['score'];
+        }
+
+        return $preSummary['general_score'];
+    }
+
+    /**
+     * Ringkas skor Pre-Test, Post-Test, dan N-Gain untuk sekumpulan pengguna dalam satu kueri.
+     *
+     * @param  iterable<int>  $userIds
+     * @return array<int, array{
+     *     avg_pre_score: ?float,
+     *     pretest_count: int,
+     *     pre_by_module: array<int, int>,
+     *     post_score: ?int,
+     *     n_gain_score: ?float,
+     *     effectiveness_category: ?string
+     * }>
+     */
+    public function summarizeUsersEvaluations(iterable $userIds): array
+    {
+        $ids = [];
+        foreach ($userIds as $id) {
+            $intId = (int) $id;
+            if ($intId > 0) {
+                $ids[$intId] = $intId;
+            }
+        }
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $grouped = EvaluationResponse::query()
+            ->whereIn('user_id', array_values($ids))
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('user_id');
+
+        $summaries = [];
+
+        foreach ($ids as $userId) {
+            $rows = $grouped->get($userId, collect());
+            $preByModule = [];
+            $generalPre = null;
+            $generalPost = null;
+            $anyPost = null;
+
+            foreach ($rows as $row) {
+                if ($row->type === 'pre_test') {
+                    if ($row->module_number !== null) {
+                        $modNum = (int) $row->module_number;
+                        if (! isset($preByModule[$modNum])) {
+                            $preByModule[$modNum] = (int) $row->total_score;
+                        }
+                    } elseif ($generalPre === null) {
+                        $generalPre = (int) $row->total_score;
+                    }
+                } elseif ($row->type === 'post_test') {
+                    if ($row->module_number === null && $generalPost === null) {
+                        $generalPost = $row;
+                    }
+                    if ($anyPost === null) {
+                        $anyPost = $row;
+                    }
+                }
+            }
+
+            if ($preByModule !== []) {
+                $avgPre = round(array_sum($preByModule) / count($preByModule), 1);
+                $preCount = count($preByModule);
+            } elseif ($generalPre !== null) {
+                $avgPre = (float) $generalPre;
+                $preCount = 1;
+            } else {
+                $avgPre = null;
+                $preCount = 0;
+            }
+
+            $postRow = $generalPost ?? $anyPost;
+            $postScore = $postRow !== null ? (int) $postRow->total_score : null;
+            $nGain = null;
+            if ($postRow !== null) {
+                $nGain = $postRow->n_gain_score !== null
+                    ? (float) $postRow->n_gain_score
+                    : ($avgPre !== null ? $this->calculateNGain($avgPre, (float) $postScore) : null);
+            }
+
+            $summaries[$userId] = [
+                'avg_pre_score' => $avgPre,
+                'pretest_count' => $preCount,
+                'pre_by_module' => $preByModule,
+                'post_score' => $postScore,
+                'n_gain_score' => $nGain,
+                'effectiveness_category' => $nGain !== null ? $this->categorizeNGain($nGain) : null,
+            ];
+        }
+
+        return $summaries;
+    }
+
+    /**
      * Hitung rata-rata skor Pre-Test keseluruhan dari Pre-Test tiap modul milik mahasiswa.
      */
     public function calculateAggregatePretestScore(User $user): float

@@ -35,8 +35,15 @@ import AppLayout from '@/layouts/AppLayout';
 import type { AuthUser, SharedProps, UserRole } from '@/types/sikera';
 import { cn } from '@/utils';
 
+interface AdminUserItem extends AuthUser {
+    pretest_avg_score?: number | null;
+    pretest_modules_count?: number;
+    posttest_score?: number | null;
+    n_gain_score?: number | null;
+}
+
 interface AdminUsersProps {
-    users: AuthUser[];
+    users: AdminUserItem[];
     roleFilter: string;
     searchQuery: string | null;
     totalAllUsers: number;
@@ -249,7 +256,7 @@ export default function Index({
                                     <TableHead>Nama &amp; Email</TableHead>
                                     <TableHead>NIM / Prodi</TableHead>
                                     <TableHead>Peran</TableHead>
-                                    <TableHead>Evaluasi</TableHead>
+                                    <TableHead>Nilai Pre-Test &amp; Post-Test</TableHead>
                                     <TableHead>Aksi</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -274,16 +281,45 @@ export default function Index({
                                         </TableCell>
                                         <TableCell>
                                             {u.role === 'mahasiswa' ? (
-                                                <div className="flex flex-wrap gap-1">
-                                                    <Badge color={u.pretest_completed ? 'info' : 'gray'} size="sm">
-                                                        Pre: {u.pretest_completed ? 'Ya' : 'Belum'}
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    <Badge
+                                                        color={
+                                                            (u.pretest_avg_score !== null && u.pretest_avg_score !== undefined) || u.pretest_completed
+                                                                ? 'info'
+                                                                : 'gray'
+                                                        }
+                                                        size="sm"
+                                                    >
+                                                        Pre:{' '}
+                                                        {u.pretest_avg_score !== null && u.pretest_avg_score !== undefined
+                                                            ? `${u.pretest_avg_score}/100`
+                                                            : u.pretest_completed
+                                                              ? 'Selesai'
+                                                              : 'Belum'}
                                                     </Badge>
-                                                    <Badge color={u.posttest_completed ? 'success' : 'gray'} size="sm">
-                                                        Post: {u.posttest_completed ? 'Ya' : 'Belum'}
+                                                    <Badge
+                                                        color={
+                                                            (u.posttest_score !== null && u.posttest_score !== undefined) || u.posttest_completed
+                                                                ? 'success'
+                                                                : 'gray'
+                                                        }
+                                                        size="sm"
+                                                    >
+                                                        Post:{' '}
+                                                        {u.posttest_score !== null && u.posttest_score !== undefined
+                                                            ? `${u.posttest_score}/100`
+                                                            : u.posttest_completed
+                                                              ? 'Selesai'
+                                                              : 'Belum'}
                                                     </Badge>
+                                                    {u.n_gain_score !== null && u.n_gain_score !== undefined && (
+                                                        <Badge color="primary" size="sm">
+                                                            N-Gain: {u.n_gain_score}
+                                                        </Badge>
+                                                    )}
                                                 </div>
                                             ) : (
-                                                <span className="text-xs text-slate-500">-</span>
+                                                <span className="text-xs text-slate-600 dark:text-slate-300">-</span>
                                             )}
                                         </TableCell>
                                         <TableCell>

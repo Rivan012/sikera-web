@@ -94,11 +94,15 @@ Route::prefix('v1')->group(function () {
             Route::put('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'saveForAdmin']);
             Route::delete('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'destroyForAdmin']);
 
+            Route::get('/pretest-questions/template', [AdminTestQuestionApiController::class, 'downloadPretestTemplate']);
+            Route::post('/pretest-questions/import', [AdminTestQuestionApiController::class, 'importPretest']);
             Route::get('/pretest-questions', [AdminTestQuestionApiController::class, 'indexPretest']);
             Route::post('/pretest-questions', [AdminTestQuestionApiController::class, 'storePretest']);
             Route::put('/pretest-questions/{id}', [AdminTestQuestionApiController::class, 'updatePretest']);
             Route::delete('/pretest-questions/{id}', [AdminTestQuestionApiController::class, 'destroyPretest']);
 
+            Route::get('/posttest-questions/template', [AdminTestQuestionApiController::class, 'downloadPosttestTemplate']);
+            Route::post('/posttest-questions/import', [AdminTestQuestionApiController::class, 'importPosttest']);
             Route::get('/posttest-questions', [AdminTestQuestionApiController::class, 'indexPosttest']);
             Route::post('/posttest-questions', [AdminTestQuestionApiController::class, 'storePosttest']);
             Route::put('/posttest-questions/{id}', [AdminTestQuestionApiController::class, 'updatePosttest']);

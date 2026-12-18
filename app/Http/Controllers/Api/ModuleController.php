@@ -30,21 +30,17 @@ class ModuleController extends Controller
     {
         $user = $request->user();
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
+        $preSummary = $eligibility->getPretestScoresByModule($user);
 
-        $modules = EducationalModule::withCount('topics')->orderBy('module_number')->get()->map(function ($mod) use ($user, $posttestGate) {
+        $modules = EducationalModule::withCount('topics')->orderBy('module_number')->get()->map(function ($mod) use ($user, $posttestGate, $eligibility, $preSummary) {
             $topicIds = $mod->topics->pluck('id');
             $completedCount = ModuleProgress::where('user_id', $user->id)
                 ->whereIn('module_topic_id', $topicIds)
                 ->where('is_completed', true)
                 ->count();
 
-            $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
-                ->where('type', 'pre_test')
-                ->where(function ($q) use ($mod) {
-                    $q->where('module_number', $mod->module_number)
-                        ->orWhereNull('module_number');
-                })
-                ->exists();
+            $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $mod->module_number);
+            $hasPretest = $user->isAdmin() || $pretestScore !== null;
 
             $allTopicsDone = ($completedCount >= $mod->topics_count) && $mod->topics_count > 0;
 
@@ -61,6 +57,7 @@ class ModuleController extends Controller
                 'progress_percentage' => $mod->topics_count > 0 ? round(($completedCount / $mod->topics_count) * 100) : 0,
                 'is_locked' => ! $hasPretest,
                 'has_pretest' => $hasPretest,
+                'pretest_score' => $pretestScore,
                 'all_topics_done' => $allTopicsDone,
                 'has_posttest' => $posttestGate['has_completed_posttest'],
                 'posttest_score' => $posttestGate['latest_posttest']['total_score'] ?? null,
@@ -89,13 +86,9 @@ class ModuleController extends Controller
                 ->with(['quiz' => fn ($quizQuery) => $quizQuery->withCount('questions')]),
         ])->findOrFail($id);
 
-        $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
-            ->where('type', 'pre_test')
-            ->where(function ($q) use ($module) {
-                $q->where('module_number', $module->module_number)
-                    ->orWhereNull('module_number');
-            })
-            ->exists();
+        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
+        $hasPretest = $user->isAdmin() || $pretestScore !== null;
 
         $completedTopicIds = ModuleProgress::where('user_id', $user->id)
             ->whereIn('module_topic_id', $module->topics->pluck('id'))
@@ -139,6 +132,7 @@ class ModuleController extends Controller
                     'description' => $module->description,
                     'banner_image' => url("/api/v1/modules/{$module->id}/banner"),
                     'estimated_time' => $module->estimated_time,
+                    'pretest_score' => $pretestScore,
                 ],
                 'is_locked' => ! $hasPretest,
                 'has_pretest' => $hasPretest,
@@ -275,13 +269,9 @@ class ModuleController extends Controller
         $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
 
         // Cek Gating Pre-Test
-        $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
-            ->where('type', 'pre_test')
-            ->where(function ($q) use ($module) {
-                $q->where('module_number', $module->module_number)
-                    ->orWhereNull('module_number');
-            })
-            ->exists();
+        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
+        $hasPretest = $user->isAdmin() || $pretestScore !== null;
 
         if (! $hasPretest) {
             return response()->json([
@@ -442,6 +432,7 @@ class ModuleController extends Controller
                     'description' => $module->description,
                     'banner_image' => url("/api/v1/modules/{$module->id}/banner"),
                     'estimated_time' => $module->estimated_time,
+                    'pretest_score' => $pretestScore,
                 ],
                 'topic' => $this->formatTopicDetail($module, $topic),
             ],

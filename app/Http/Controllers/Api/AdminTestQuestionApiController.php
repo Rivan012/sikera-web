@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTestQuestionRequest;
 use App\Models\TestQuestion;
+use App\Services\TestQuestionExcelImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 class AdminTestQuestionApiController extends Controller
 {
@@ -291,5 +295,128 @@ class AdminTestQuestionApiController extends Controller
             'success' => true,
             'message' => 'Butir soal Post-Test berhasil dihapus.',
         ]);
+    }
+
+    public function downloadPretestTemplate(Request $request): BinaryFileResponse|JsonResponse
+    {
+        if ($denied = $this->ensureAdmin($request)) {
+            return $denied;
+        }
+
+        $filePath = public_path('templates/format_soal_pretest_sikera.xlsx');
+        if (! file_exists($filePath)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Berkas template soal Pre-Test Excel belum tersedia.',
+            ], 404);
+        }
+
+        return response()->download($filePath, 'Format_Soal_Pretest_SIKERA.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function importPretest(Request $request, TestQuestionExcelImportService $importService): JsonResponse
+    {
+        return $this->handleApiImport($request, $importService, TestQuestion::TYPE_PRETEST, 'Pre-Test');
+    }
+
+    public function downloadPosttestTemplate(Request $request): BinaryFileResponse|JsonResponse
+    {
+        if ($denied = $this->ensureAdmin($request)) {
+            return $denied;
+        }
+
+        $filePath = public_path('templates/format_soal_posttest_sikera.xlsx');
+        if (! file_exists($filePath)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Berkas template soal Post-Test Excel belum tersedia.',
+            ], 404);
+        }
+
+        return response()->download($filePath, 'Format_Soal_Posttest_SIKERA.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function importPosttest(Request $request, TestQuestionExcelImportService $importService): JsonResponse
+    {
+        return $this->handleApiImport($request, $importService, TestQuestion::TYPE_POSTTEST, 'Post-Test');
+    }
+
+    private function handleApiImport(
+        Request $request,
+        TestQuestionExcelImportService $importService,
+        string $questionType,
+        string $label,
+    ): JsonResponse {
+        if ($denied = $this->ensureAdmin($request)) {
+            return $denied;
+        }
+
+        $input = $request->all();
+        if ($request->has('overwrite')) {
+            $parsedOverwrite = filter_var($request->input('overwrite'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsedOverwrite !== null) {
+                $input['overwrite'] = $parsedOverwrite;
+            }
+        }
+        if ($request->has('default_module_target') && trim((string) $request->input('default_module_target')) === '') {
+            $input['default_module_target'] = null;
+        }
+
+        $validator = Validator::make($input, [
+            'excel_file' => ['required', 'file', 'mimes:xlsx', 'max:10240'],
+            'overwrite' => ['nullable', 'boolean'],
+            'default_module_target' => ['nullable', 'integer', 'exists:educational_modules,module_number'],
+        ], [
+            'excel_file.required' => 'Pilih berkas Excel (.xlsx) terlebih dahulu.',
+            'excel_file.file' => 'Berkas yang diunggah tidak valid.',
+            'excel_file.mimes' => 'Berkas soal harus berformat Excel (.xlsx).',
+            'excel_file.max' => 'Ukuran berkas Excel maksimal 10 MB.',
+            'overwrite.boolean' => 'Pilihan perbarui soal duplikat harus bernilai benar atau salah.',
+            'default_module_target.integer' => 'Nomor modul sasaran bawaan harus berupa angka bulat.',
+            'default_module_target.exists' => 'Modul sasaran bawaan tidak ditemukan.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => "Validasi berkas soal {$label} gagal.",
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $overwrite = array_key_exists('overwrite', $input) ? (bool) $input['overwrite'] : true;
+        $defaultModule = isset($input['default_module_target']) && $input['default_module_target'] !== null
+            ? (int) $input['default_module_target']
+            : null;
+
+        try {
+            $result = $importService->import(
+                filePath: $request->file('excel_file')->getRealPath(),
+                questionType: $questionType,
+                overwriteExisting: $overwrite,
+                defaultModuleTarget: $questionType === TestQuestion::TYPE_PRETEST ? $defaultModule : null,
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => "Berkas soal {$label} berhasil diimpor.",
+                'data' => $result,
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => "Validasi isi berkas soal {$label} gagal.",
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses berkas Excel: '.$e->getMessage(),
+            ], 400);
+        }
     }
 }

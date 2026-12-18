@@ -50,6 +50,9 @@ class EducationalModuleController extends Controller
             ->pluck('module_topic_id')
             ->flip();
 
+        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $posttestGate = $eligibility->syncAllModulesCompletion($user);
+
         $moduleItems = [];
         foreach ($modules as $module) {
             $completedCount = $module->topics->filter(
@@ -60,7 +63,8 @@ class EducationalModuleController extends Controller
                 fn (ModuleTopic $topic): bool => $topic->hasPdf()
             )->count();
 
-            $hasPretest = $this->hasCompletedPretest($user, $module);
+            $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
+            $hasPretest = $user->isAdmin() || $pretestScore !== null;
             $percentage = $module->topics_count > 0 ? (int) round(($completedCount / $module->topics_count) * 100) : 0;
             $allTopicsDone = ($completedCount >= $module->topics_count) && $module->topics_count > 0;
 
@@ -77,13 +81,16 @@ class EducationalModuleController extends Controller
                 'pdf_count' => $pdfCount,
                 'percentage' => $percentage,
                 'has_pretest' => $hasPretest,
+                'pretest_score' => $pretestScore,
                 'all_topics_done' => $allTopicsDone,
             ];
         }
 
         return Inertia::render('Modules/Index', [
             'modules' => $moduleItems,
-            'posttestGate' => $eligibility->syncAllModulesCompletion($user),
+            'avgPreScore' => $preSummary['avg_score'],
+            'completedPretestCount' => $preSummary['completed_count'],
+            'posttestGate' => $posttestGate,
         ]);
     }
 
@@ -116,6 +123,11 @@ class EducationalModuleController extends Controller
             'is_completed' => in_array($topic->id, $completedTopicIds, true),
         ]);
 
+        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $posttestGate = $eligibility->syncAllModulesCompletion($user);
+        $modulePreEntry = $preSummary['by_module'][$module->module_number] ?? null;
+        $modulePreScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
+
         return Inertia::render('Modules/Show', [
             'module' => [
                 'id' => $module->id,
@@ -130,7 +142,17 @@ class EducationalModuleController extends Controller
             ],
             'topics' => $topics,
             'allTopicsDone' => $allTopicsDone,
-            'posttestGate' => $eligibility->syncAllModulesCompletion($user),
+            'posttestGate' => $posttestGate,
+            'evaluationSummary' => [
+                'module_pretest_score' => $modulePreScore,
+                'module_pretest_submitted_at' => $modulePreEntry['submitted_at'] ?? null,
+                'avg_pretest_score' => $preSummary['avg_score'],
+                'completed_pretest_count' => $preSummary['completed_count'],
+                'posttest_score' => $posttestGate['latest_posttest']['total_score'] ?? null,
+                'n_gain_score' => $posttestGate['latest_posttest']['n_gain_score'] ?? null,
+                'effectiveness_category' => $posttestGate['latest_posttest']['effectiveness_category'] ?? null,
+            ],
+            'justSubmittedPretest' => session()->get('pretest_result'),
         ]);
     }
 

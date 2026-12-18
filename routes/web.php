@@ -132,11 +132,15 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::delete('/admin/topics/{id}', [AdminModuleController::class, 'destroyTopic'])->name('admin.topics.destroy');
 
     // 3.4 Kelola Soal Pre-Test (Berdasarkan Modul) & Post-Test (Terpisah)
+    Route::get('/admin/pretest-questions/template', [AdminTestQuestionController::class, 'downloadPretestTemplate'])->name('admin.pretest-questions.template');
+    Route::post('/admin/pretest-questions/import', [AdminTestQuestionController::class, 'importPretest'])->name('admin.pretest-questions.import');
     Route::get('/admin/pretest-questions', [AdminTestQuestionController::class, 'indexPretest'])->name('admin.pretest-questions.index');
     Route::post('/admin/pretest-questions', [AdminTestQuestionController::class, 'storePretest'])->name('admin.pretest-questions.store');
     Route::put('/admin/pretest-questions/{id}', [AdminTestQuestionController::class, 'updatePretest'])->name('admin.pretest-questions.update');
     Route::delete('/admin/pretest-questions/{id}', [AdminTestQuestionController::class, 'destroyPretest'])->name('admin.pretest-questions.destroy');
 
+    Route::get('/admin/posttest-questions/template', [AdminTestQuestionController::class, 'downloadPosttestTemplate'])->name('admin.posttest-questions.template');
+    Route::post('/admin/posttest-questions/import', [AdminTestQuestionController::class, 'importPosttest'])->name('admin.posttest-questions.import');
     Route::get('/admin/posttest-questions', [AdminTestQuestionController::class, 'indexPosttest'])->name('admin.posttest-questions.index');
     Route::post('/admin/posttest-questions', [AdminTestQuestionController::class, 'storePosttest'])->name('admin.posttest-questions.store');
     Route::put('/admin/posttest-questions/{id}', [AdminTestQuestionController::class, 'updatePosttest'])->name('admin.posttest-questions.update');

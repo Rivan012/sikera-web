@@ -25,7 +25,11 @@ interface EvaluationRow {
     type: 'pre_test' | 'post_test';
     module_number: number | null;
     total_score: number;
+    pre_score?: number | null;
+    avg_pre_score?: number | null;
+    post_score?: number | null;
     n_gain_score: number | null;
+    paired_n_gain?: number | null;
     submitted_at: string | null;
     user: {
         id: number;
@@ -194,7 +198,8 @@ export default function Index({
                                 <TableHead>Responden</TableHead>
                                 <TableHead>Program Studi</TableHead>
                                 <TableHead>Instrumen</TableHead>
-                                <TableHead>Skor</TableHead>
+                                <TableHead>Nilai Pre-Test</TableHead>
+                                <TableHead>Nilai Post-Test</TableHead>
                                 <TableHead>N-Gain</TableHead>
                                 <TableHead>Waktu</TableHead>
                                 <TableHead>Aksi</TableHead>
@@ -203,7 +208,7 @@ export default function Index({
                         <TableBody>
                             {evaluations.data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={7} className="py-8 text-center text-slate-600 dark:text-slate-300">
+                                    <TableCell colSpan={8} className="py-8 text-center text-slate-600 dark:text-slate-300">
                                         Tidak ada lembar evaluasi yang cocok dengan filter.
                                     </TableCell>
                                 </TableRow>
@@ -224,8 +229,34 @@ export default function Index({
                                                 </Badge>
                                             )}
                                         </TableCell>
-                                        <TableCell className="font-bold">{row.total_score}</TableCell>
-                                        <TableCell>{row.n_gain_score ?? '-'}</TableCell>
+                                        <TableCell>
+                                            {row.pre_score !== null && row.pre_score !== undefined ? (
+                                                <div>
+                                                    <div className="font-bold tabular-nums text-slate-900 dark:text-white">
+                                                        {row.pre_score}/100
+                                                    </div>
+                                                    <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                                                        {row.type === 'pre_test' && row.module_number
+                                                            ? `Modul ${row.module_number}`
+                                                            : 'Rata-rata'}
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <Badge color="gray" size="sm">Belum</Badge>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            {row.post_score !== null && row.post_score !== undefined ? (
+                                                <div className="font-bold tabular-nums text-teal-800 dark:text-teal-200">
+                                                    {row.post_score}/100
+                                                </div>
+                                            ) : (
+                                                <Badge color="gray" size="sm">Belum</Badge>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="font-semibold tabular-nums">
+                                            {row.paired_n_gain ?? row.n_gain_score ?? '-'}
+                                        </TableCell>
                                         <TableCell className="text-xs">{row.submitted_at || '-'}</TableCell>
                                         <TableCell>
                                             <Link

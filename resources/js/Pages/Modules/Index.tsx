@@ -23,15 +23,18 @@ interface ModuleCatalogItem {
     pdf_count: number;
     percentage: number;
     has_pretest: boolean;
+    pretest_score?: number | null;
     all_topics_done: boolean;
 }
 
 interface ModulesIndexProps {
     modules: ModuleCatalogItem[];
+    avgPreScore?: number | null;
+    completedPretestCount?: number;
     posttestGate: PosttestGate;
 }
 
-export default function Index({ modules, posttestGate }: ModulesIndexProps) {
+export default function Index({ modules, avgPreScore, completedPretestCount = 0, posttestGate }: ModulesIndexProps) {
     const countdown = useCountdown(
         posttestGate.state === 'waiting_delay' ? posttestGate.posttest_available_at : null,
         posttestGate.remaining_seconds,
@@ -71,6 +74,25 @@ export default function Index({ modules, posttestGate }: ModulesIndexProps) {
                                         Anda telah menuntaskan seluruh modul dan Post-Test akhir.
                                     </p>
                                 )}
+                                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                                    <Badge color={avgPreScore !== null && avgPreScore !== undefined ? 'info' : 'gray'} size="sm">
+                                        Rata-rata Pre-Test:{' '}
+                                        {avgPreScore !== null && avgPreScore !== undefined
+                                            ? `${avgPreScore}/100 (${completedPretestCount} modul)`
+                                            : 'Belum ada'}
+                                    </Badge>
+                                    <Badge color={posttestGate.latest_posttest ? 'success' : 'gray'} size="sm">
+                                        Nilai Post-Test:{' '}
+                                        {posttestGate.latest_posttest
+                                            ? `${posttestGate.latest_posttest.total_score}/100`
+                                            : 'Belum ada'}
+                                    </Badge>
+                                    {posttestGate.latest_posttest && (
+                                        <Badge color="primary" size="sm">
+                                            N-Gain: {posttestGate.latest_posttest.n_gain_score ?? 0}
+                                        </Badge>
+                                    )}
+                                </div>
                             </div>
                         </div>
                         <Link
@@ -111,8 +133,9 @@ export default function Index({ modules, posttestGate }: ModulesIndexProps) {
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <Badge color="primary">Modul {mod.module_number}</Badge>
                                                 <Badge color="gray">{mod.pdf_count} Flipbook PDF</Badge>
-                                                {mod.all_topics_done ? (
-                                                    <Badge color="success">Tuntas</Badge>
+                                                {mod.all_topics_done && <Badge color="success">Tuntas</Badge>}
+                                                {mod.pretest_score !== null && mod.pretest_score !== undefined ? (
+                                                    <Badge color="info">Pre-Test: {mod.pretest_score}/100</Badge>
                                                 ) : mod.has_pretest ? (
                                                     <Badge color="info">Pre-Test Selesai</Badge>
                                                 ) : (

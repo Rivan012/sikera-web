@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\EvaluationEligibilityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -18,7 +19,7 @@ class AdminUserController extends Controller
         }
     }
 
-    public function index(Request $request)
+    public function index(Request $request, EvaluationEligibilityService $eligibility)
     {
         $this->authorizeAdmin();
 
@@ -41,7 +42,24 @@ class AdminUserController extends Controller
             });
         }
 
-        $users = $usersQuery->latest()->get();
+        $userModels = $usersQuery->latest()->get();
+        $mahasiswaIds = $userModels
+            ->filter(fn (User $u): bool => $u->role === 'mahasiswa')
+            ->pluck('id')
+            ->all();
+        $summaries = $eligibility->summarizeUsersEvaluations($mahasiswaIds);
+
+        $users = $userModels->map(function (User $u) use ($summaries): array {
+            $summary = $summaries[$u->id] ?? null;
+
+            return [
+                ...$u->toArray(),
+                'pretest_avg_score' => $summary['avg_pre_score'] ?? null,
+                'pretest_modules_count' => $summary['pretest_count'] ?? 0,
+                'posttest_score' => $summary['post_score'] ?? null,
+                'n_gain_score' => $summary['n_gain_score'] ?? null,
+            ];
+        })->values()->all();
 
         $totalAllUsers = User::whereIn('role', User::ACTIVE_ROLES)->count();
         $totalMhsUsers = User::where('role', 'mahasiswa')->count();

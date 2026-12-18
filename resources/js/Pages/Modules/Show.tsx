@@ -20,6 +20,23 @@ interface ShowTopicItem {
     is_completed: boolean;
 }
 
+interface ModuleEvaluationSummary {
+    module_pretest_score: number | null;
+    module_pretest_submitted_at: string | null;
+    avg_pretest_score: number | null;
+    completed_pretest_count: number;
+    posttest_score: number | null;
+    n_gain_score: number | null;
+    effectiveness_category: string | null;
+}
+
+interface JustSubmittedPretest {
+    module_number: number;
+    score: number;
+    correct_count: number;
+    total_questions: number;
+}
+
 interface ModuleShowProps {
     module: {
         id: number;
@@ -35,9 +52,18 @@ interface ModuleShowProps {
     topics: ShowTopicItem[];
     allTopicsDone: boolean;
     posttestGate: PosttestGate;
+    evaluationSummary?: ModuleEvaluationSummary;
+    justSubmittedPretest?: JustSubmittedPretest | null;
 }
 
-export default function Show({ module, topics, allTopicsDone, posttestGate }: ModuleShowProps) {
+export default function Show({
+    module,
+    topics,
+    allTopicsDone,
+    posttestGate,
+    evaluationSummary,
+    justSubmittedPretest,
+}: ModuleShowProps) {
     const doneCount = topics.filter((t) => t.is_completed).length;
     const pct = topics.length > 0 ? Math.round((doneCount / topics.length) * 100) : 0;
 
@@ -96,6 +122,94 @@ export default function Show({ module, topics, allTopicsDone, posttestGate }: Mo
                         </div>
                     </CardContent>
                 </Card>
+
+                {evaluationSummary && (
+                    <Card
+                        size="sm"
+                        className={
+                            justSubmittedPretest
+                                ? 'border-emerald-300 bg-emerald-50/50 dark:border-emerald-700 dark:bg-emerald-950/30'
+                                : undefined
+                        }
+                    >
+                        <CardContent className="flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                                    Ringkasan Nilai Pre-Test &amp; Post-Test Anda
+                                </p>
+                                {justSubmittedPretest && (
+                                    <Badge color="success" size="sm">
+                                        Nilai Pre-Test Modul {justSubmittedPretest.module_number} Tersimpan
+                                    </Badge>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5 dark:border-teal-800 dark:bg-teal-950/40">
+                                    <p className="text-xs font-semibold text-teal-800 dark:text-teal-200">
+                                        Nilai Pre-Test Modul {module.module_number}
+                                    </p>
+                                    <p className="mt-1 text-2xl font-bold tabular-nums text-teal-950 dark:text-teal-100">
+                                        {evaluationSummary.module_pretest_score !== null
+                                            ? `${evaluationSummary.module_pretest_score}/100`
+                                            : 'Belum ada'}
+                                    </p>
+                                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                                        {justSubmittedPretest
+                                            ? `${justSubmittedPretest.correct_count} dari ${justSubmittedPretest.total_questions} butir skor penuh`
+                                            : evaluationSummary.module_pretest_submitted_at
+                                              ? `Dikirim ${evaluationSummary.module_pretest_submitted_at}`
+                                              : 'Belum ada pengiriman Pre-Test pada modul ini'}
+                                    </p>
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-900">
+                                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                        Rata-rata Pre-Test
+                                    </p>
+                                    <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+                                        {evaluationSummary.avg_pretest_score !== null
+                                            ? `${evaluationSummary.avg_pretest_score}/100`
+                                            : 'Belum ada'}
+                                    </p>
+                                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                                        {evaluationSummary.completed_pretest_count > 0
+                                            ? `Dari ${evaluationSummary.completed_pretest_count} modul tercatat`
+                                            : 'Kerjakan Pre-Test tiap modul'}
+                                    </p>
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900/70">
+                                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                        Nilai Post-Test Akhir
+                                    </p>
+                                    <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+                                        {evaluationSummary.posttest_score !== null
+                                            ? `${evaluationSummary.posttest_score}/100`
+                                            : 'Belum dikerjakan'}
+                                    </p>
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                        {evaluationSummary.posttest_score !== null ? (
+                                            <Badge color="success" size="sm">
+                                                N-Gain {evaluationSummary.n_gain_score ?? 0} ({evaluationSummary.effectiveness_category})
+                                            </Badge>
+                                        ) : posttestGate.state === 'ready' ? (
+                                            <Link href="/posttest" className="font-semibold text-teal-700 hover:underline dark:text-teal-300">
+                                                Kerjakan Post-Test Sekarang
+                                            </Link>
+                                        ) : (
+                                            <span>
+                                                {posttestGate.state === 'waiting_delay'
+                                                    ? `Terbuka ${formatDateId(posttestGate.posttest_available_at, true)}`
+                                                    : 'Terbuka 3 hari setelah seluruh modul tuntas'}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
 
                 <section>
                     <h2 className="mb-3 text-base font-bold text-slate-900 dark:text-white">Daftar Subbab Materi</h2>

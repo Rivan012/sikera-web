@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { BulkQuestionImportDialog } from '@/components/admin/questions/BulkQuestionImportDialog';
 import {
     AdminQuestionCard,
     DeleteQuestionDialog,
@@ -27,7 +28,7 @@ import { FieldError } from '@/components/ui/field-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { ClipboardCheckIcon, PlusIcon, SearchIcon } from '@/icons';
+import { ClipboardCheckIcon, DownloadIcon, PlusIcon, SearchIcon, UploadIcon } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
 
 interface AdminPosttestProps {
@@ -39,6 +40,7 @@ interface AdminPosttestProps {
 export default function Index({ searchQuery, questions, totalPosttestQuestions }: AdminPosttestProps) {
     const [search, setSearch] = useState(searchQuery);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const [editing, setEditing] = useState<AdminQuestionRow | null>(null);
     const [deleting, setDeleting] = useState<AdminQuestionRow | null>(null);
     const [busyDelete, setBusyDelete] = useState(false);
@@ -137,6 +139,17 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
                     <Link href="/admin/pretest-questions" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                         Ke Kelola Pre-Test
                     </Link>
+                    <a
+                        href="/admin/posttest-questions/template"
+                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                    >
+                        <DownloadIcon />
+                        Template Post-Test
+                    </a>
+                    <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                        <UploadIcon />
+                        Unggah Soal Excel
+                    </Button>
                     <Button size="sm" onClick={openCreate}>
                         <PlusIcon />
                         Tambah Soal Post-Test
@@ -187,10 +200,16 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
                         title="Belum ada soal Post-Test umum"
                         description="Tambahkan butir soal evaluasi akhir berbentuk Pilihan Ganda atau Skala Likert (poin 0 sampai 5) yang dikerjakan responden setelah masa retensi 3 hari."
                         action={
-                            <Button size="sm" onClick={openCreate}>
-                                <PlusIcon />
-                                Tambah Soal Post-Test Pertama
-                            </Button>
+                            <div className="flex flex-wrap justify-center gap-2">
+                                <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                                    <UploadIcon />
+                                    Unggah Soal Excel
+                                </Button>
+                                <Button size="sm" onClick={openCreate}>
+                                    <PlusIcon />
+                                    Tambah Soal Post-Test Pertama
+                                </Button>
+                            </div>
                         }
                     />
                 ) : (
@@ -297,6 +316,14 @@ export default function Index({ searchQuery, questions, totalPosttestQuestions }
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <BulkQuestionImportDialog
+                open={importOpen}
+                onOpenChange={setImportOpen}
+                mode="posttest"
+                importUrl="/admin/posttest-questions/import"
+                templateUrl="/admin/posttest-questions/template"
+            />
 
             <DeleteQuestionDialog
                 question={deleting}

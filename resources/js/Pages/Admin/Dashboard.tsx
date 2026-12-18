@@ -30,7 +30,10 @@ interface RecentEvalRow {
     type: 'pre_test' | 'post_test';
     module_number: number | null;
     total_score: number;
+    pre_score?: number | null;
+    post_score?: number | null;
     n_gain_score: number | null;
+    paired_n_gain?: number | null;
     submitted_at: string | null;
     user_name: string;
     user_nim: string;
@@ -227,7 +230,8 @@ export default function Dashboard({
                                 <TableRow>
                                     <TableHead>Mahasiswa</TableHead>
                                     <TableHead>Jenis Evaluasi</TableHead>
-                                    <TableHead>Skor</TableHead>
+                                    <TableHead>Nilai Pre-Test</TableHead>
+                                    <TableHead>Nilai Post-Test</TableHead>
                                     <TableHead>N-Gain</TableHead>
                                     <TableHead>Waktu Kirim</TableHead>
                                     <TableHead>Detail</TableHead>
@@ -236,7 +240,7 @@ export default function Dashboard({
                             <TableBody>
                                 {recentEvaluations.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={6} className="py-8 text-center text-slate-600 dark:text-slate-300">
+                                        <TableCell colSpan={7} className="py-8 text-center text-slate-600 dark:text-slate-300">
                                             Belum ada data pengiriman evaluasi.
                                         </TableCell>
                                     </TableRow>
@@ -256,8 +260,13 @@ export default function Dashboard({
                                                     </Badge>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="font-bold">{ev.total_score}</TableCell>
-                                            <TableCell>{ev.n_gain_score ?? '-'}</TableCell>
+                                            <TableCell className="font-bold tabular-nums">
+                                                {ev.pre_score !== null && ev.pre_score !== undefined ? `${ev.pre_score}/100` : 'Belum'}
+                                            </TableCell>
+                                            <TableCell className="font-bold tabular-nums text-teal-800 dark:text-teal-200">
+                                                {ev.post_score !== null && ev.post_score !== undefined ? `${ev.post_score}/100` : 'Belum'}
+                                            </TableCell>
+                                            <TableCell className="tabular-nums">{ev.paired_n_gain ?? ev.n_gain_score ?? '-'}</TableCell>
                                             <TableCell className="text-xs">{ev.submitted_at || '-'}</TableCell>
                                             <TableCell>
                                                 <Link href={`/admin/evaluations/${ev.id}`} className="text-xs font-semibold text-teal-700 hover:underline dark:text-teal-300">

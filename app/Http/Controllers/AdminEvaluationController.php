@@ -21,7 +21,7 @@ class AdminEvaluationController extends Controller
         }
     }
 
-    public function index(Request $request): Response
+    public function index(Request $request, EvaluationEligibilityService $eligibility): Response
     {
         $this->authorizeAdmin();
 
@@ -52,13 +52,32 @@ class AdminEvaluationController extends Controller
             });
         }
 
-        $evaluations = $query->latest('submitted_at')->paginate(15)->withQueryString()
-            ->through(fn (EvaluationResponse $eval): array => [
+        $paginator = $query->latest('submitted_at')->paginate(15)->withQueryString();
+        $userIds = $paginator->getCollection()->pluck('user_id')->filter()->unique()->all();
+        $userSummaries = $eligibility->summarizeUsersEvaluations($userIds);
+
+        $evaluations = $paginator->through(function (EvaluationResponse $eval) use ($userSummaries): array {
+            $summary = $userSummaries[$eval->user_id] ?? null;
+            $preScore = $eval->type === 'pre_test'
+                ? (float) $eval->total_score
+                : ($summary['avg_pre_score'] ?? null);
+            $postScore = $eval->type === 'post_test'
+                ? (int) $eval->total_score
+                : ($summary['post_score'] ?? null);
+            $pairedNGain = $eval->n_gain_score !== null
+                ? (float) $eval->n_gain_score
+                : ($summary['n_gain_score'] ?? null);
+
+            return [
                 'id' => $eval->id,
                 'type' => $eval->type,
                 'module_number' => $eval->module_number,
                 'total_score' => $eval->total_score,
+                'pre_score' => $preScore,
+                'avg_pre_score' => $summary['avg_pre_score'] ?? null,
+                'post_score' => $postScore,
                 'n_gain_score' => $eval->n_gain_score,
+                'paired_n_gain' => $pairedNGain,
                 'submitted_at' => $eval->submitted_at?->format('d M Y, H:i'),
                 'user' => $eval->user ? [
                     'id' => $eval->user->id,
@@ -68,7 +87,8 @@ class AdminEvaluationController extends Controller
                     'prodi' => $eval->user->prodi,
                     'fakultas' => $eval->user->fakultas,
                 ] : null,
-            ]);
+            ];
+        });
 
         $totalEvaluations = EvaluationResponse::count();
         $totalPosttests = EvaluationResponse::where('type', 'post_test')->count();
