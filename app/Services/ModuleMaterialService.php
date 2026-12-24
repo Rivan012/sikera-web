@@ -57,8 +57,6 @@ class ModuleMaterialService
                     'educational_module_id' => $module->id,
                     'topic_code' => $validated['topic_code'],
                     'title' => $validated['topic_title'],
-                    'youtube_video_id' => $validated['youtube_video_id'] ?? null,
-                    'material_description' => $validated['material_description'] ?? null,
                     'content_html' => null,
                     ...$pdfData,
                     'order_index' => 1,
@@ -92,8 +90,6 @@ class ModuleMaterialService
                 'educational_module_id' => $module->id,
                 'topic_code' => $validated['topic_code'],
                 'title' => $validated['title'],
-                'youtube_video_id' => $validated['youtube_video_id'] ?? null,
-                'material_description' => $validated['material_description'] ?? null,
                 'content_html' => null,
                 ...$pdfData,
                 'order_index' => $orderIndex,
@@ -112,12 +108,11 @@ class ModuleMaterialService
      */
     public function updateTopic(int $topicId, array $validated, ?int $moduleId = null, bool $isPartial = false): ModuleTopic
     {
-        $type = $validated['material_type'] ?? null;
         $pdfFile = $validated['pdf_file'] ?? null;
         $pdfData = $pdfFile instanceof UploadedFile ? $this->pdfService->store($pdfFile) : [];
 
         try {
-            [$topic, $replacedPdfPath] = DB::transaction(function () use ($topicId, $moduleId, $validated, $type, $pdfData, $isPartial): array {
+            [$topic, $replacedPdfPath] = DB::transaction(function () use ($topicId, $moduleId, $validated, $pdfData): array {
                 $query = ModuleTopic::lockForUpdate();
                 if ($moduleId !== null) {
                     $query->where('educational_module_id', $moduleId);
@@ -133,34 +128,10 @@ class ModuleMaterialService
                 if (array_key_exists('title', $validated)) {
                     $attributes['title'] = $validated['title'];
                 }
-                if (array_key_exists('material_description', $validated)) {
-                    $attributes['material_description'] = $validated['material_description'];
+
+                if ($attributes !== []) {
+                    $topic->update($attributes);
                 }
-
-                if ($type === 'video') {
-                    $youtubeId = $validated['youtube_video_id'] ?? ($isPartial ? $topic->youtube_video_id : null);
-                    if (blank($youtubeId)) {
-                        throw ValidationException::withMessages(['youtube_video_id' => 'Tautan video YouTube wajib diisi.']);
-                    }
-
-                    $attributes['youtube_video_id'] = $youtubeId;
-                    $attributes['pdf_path'] = null;
-                    $attributes['pdf_original_name'] = null;
-                    $attributes['pdf_size'] = null;
-                } elseif ($type === 'pdf' && ! $topic->hasPdf() && filled($topic->youtube_video_id)) {
-                    if ($pdfData === []) {
-                        throw ValidationException::withMessages(['pdf_file' => 'Unggah PDF untuk menggantikan video YouTube.']);
-                    }
-
-                    $attributes['youtube_video_id'] = null;
-                    if (! array_key_exists('material_description', $validated)) {
-                        $attributes['material_description'] = null;
-                    }
-                } elseif ($type === null && (! $isPartial || array_key_exists('youtube_video_id', $validated))) {
-                    $attributes['youtube_video_id'] = $validated['youtube_video_id'] ?? null;
-                }
-
-                $topic->update($attributes);
 
                 return [$topic->fresh(), $oldPdfPath !== $topic->pdf_path ? $oldPdfPath : null];
             });

@@ -25,12 +25,7 @@ class StoreModuleTopicRequest extends ModuleMaterialRequest
             ...parent::messages(),
             'topic_code.required' => 'Kode subbab wajib diisi.',
             'title.required' => 'Judul subbab wajib diisi.',
-            'pdf_file.required_if' => 'Berkas PDF subbab wajib diunggah.',
-            'pdf_file.required_without_all' => 'Berkas PDF subbab wajib diunggah.',
-            'pdf_file.file' => 'Berkas PDF yang diunggah tidak valid.',
-            'pdf_file.mimes' => 'Berkas subbab harus berformat PDF (.pdf).',
-            'pdf_file.mimetypes' => 'Berkas subbab harus berupa dokumen PDF yang valid.',
-            'pdf_file.max' => 'Ukuran berkas PDF maksimal 20 MB.',
+            'pdf_file.required' => 'Berkas PDF subbab wajib diunggah.',
         ];
     }
 }

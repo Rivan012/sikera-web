@@ -85,7 +85,10 @@ class ModuleController extends Controller
         $user = $request->user();
         $module = EducationalModule::with([
             'topics' => fn ($query) => $query->orderBy('order_index')
-                ->with(['quiz' => fn ($quizQuery) => $quizQuery->withCount('questions')]),
+                ->with([
+                    'quiz' => fn ($quizQuery) => $quizQuery->withCount('questions'),
+                    'video',
+                ]),
         ])->findOrFail($id);
 
         $preStatus = $eligibility->getPretestStatus($user);
@@ -103,13 +106,16 @@ class ModuleController extends Controller
                 'topic_code' => $tp->topic_code,
                 'title' => $tp->title,
                 'order_index' => $tp->order_index,
-                'has_video' => (bool) $tp->youtube_video_id,
-                'youtube_video_id' => $tp->youtube_video_id,
-                'material_description' => $tp->material_description,
                 'has_pdf' => $tp->hasPdf(),
                 'pdf_url' => $tp->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$tp->id}/pdf") : null,
                 'pdf_original_name' => $tp->pdf_original_name,
                 'pdf_size' => $tp->pdf_size,
+                'video' => $tp->hasPdf() && $tp->video ? [
+                    'position' => $tp->video->position,
+                    'youtube_video_id' => $tp->video->youtube_video_id,
+                    'youtube_embed_url' => $tp->video->embedUrl(),
+                    'description' => $tp->video->description,
+                ] : null,
                 'quiz' => $tp->hasPdf() && $tp->quiz ? [
                     'position' => $tp->quiz->position,
                     'total_questions' => $tp->quiz->questions_count,
@@ -489,7 +495,10 @@ class ModuleController extends Controller
      */
     private function formatTopicDetail(EducationalModule $module, ModuleTopic $topic): array
     {
-        $topic->loadMissing(['quiz' => fn ($query) => $query->withCount('questions')]);
+        $topic->loadMissing([
+            'quiz' => fn ($query) => $query->withCount('questions'),
+            'video',
+        ]);
 
         return [
             'id' => $topic->id,
@@ -501,10 +510,13 @@ class ModuleController extends Controller
             'pdf_url' => $topic->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$topic->id}/pdf") : null,
             'pdf_original_name' => $topic->pdf_original_name,
             'pdf_size' => $topic->pdf_size,
-            'youtube_video_id' => $topic->youtube_video_id,
-            'youtube_embed_url' => $topic->youtube_video_id ? "https://www.youtube.com/embed/{$topic->youtube_video_id}" : null,
-            'material_description' => $topic->material_description,
             'content_html' => $topic->content_html,
+            'video' => $topic->hasPdf() && $topic->video ? [
+                'position' => $topic->video->position,
+                'youtube_video_id' => $topic->video->youtube_video_id,
+                'youtube_embed_url' => $topic->video->embedUrl(),
+                'description' => $topic->video->description,
+            ] : null,
             'quiz' => $topic->hasPdf() && $topic->quiz ? [
                 'position' => $topic->quiz->position,
                 'total_questions' => $topic->quiz->questions_count,

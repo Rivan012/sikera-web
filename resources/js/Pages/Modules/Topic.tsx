@@ -1,8 +1,8 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { lazy, Suspense, useCallback, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -81,10 +81,13 @@ interface ModuleTopicPageProps {
         pdf_original_name: string | null;
         pdf_size_label: string | null;
         pdf_version?: string;
-        youtube_video_id: string | null;
-        material_description: string | null;
         content_html: string | null;
     };
+    video: {
+        position: QuizPosition;
+        youtube_video_id: string;
+        description: string | null;
+    } | null;
     quiz: {
         position: QuizPosition;
         questions: StudentQuizQuestion[];
@@ -117,41 +120,79 @@ export default function Topic({
     nextModule,
     hasPdfFile,
     pdfUrl,
+    video,
     quiz,
     latestQuizAttempt,
     quizResult: initialQuizResult,
     posttestGate,
 }: ModuleTopicPageProps) {
     const quizForm = useForm<{ answers: Record<string, string> }>({ answers: {} });
+    const [videoReached, setVideoReached] = useState(false);
+    const [videoOpen, setVideoOpen] = useState(false);
+    const [videoLoaded, setVideoLoaded] = useState(false);
+    const [videoLoadSlow, setVideoLoadSlow] = useState(false);
     const [quizReached, setQuizReached] = useState(false);
     const [quizOpen, setQuizOpen] = useState(false);
     const [lastQuizResult, setLastQuizResult] = useState<StudentQuizResult | null>(initialQuizResult);
     const [quizResultError, setQuizResultError] = useState<string | null>(null);
     const wasAutoOpened = useRef(false);
+    const wasVideoAutoOpened = useRef(false);
+
+    const handleVideoOpenChange = useCallback((open: boolean) => {
+        setVideoOpen(open);
+        setVideoLoaded(false);
+        setVideoLoadSlow(false);
+    }, []);
+
+    useEffect(() => {
+        if (!videoOpen || videoLoaded) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            setVideoLoadSlow(true);
+        }, 8000);
+
+        return () => window.clearTimeout(timer);
+    }, [videoLoaded, videoOpen]);
 
     const handleVisiblePagesChange = useCallback((firstPage: number, lastPage: number, totalPages: number) => {
-        if (!quiz || totalPages < 1) {
+        if (totalPages < 1) {
             return;
         }
 
-        const targetPage = quiz.position === 'start'
-            ? 1
-            : quiz.position === 'middle'
-                ? Math.ceil(totalPages / 2)
-                : totalPages;
+        const isPositionVisible = (position: QuizPosition): boolean => {
+            const targetPage = position === 'start'
+                ? 1
+                : position === 'middle'
+                    ? Math.ceil(totalPages / 2)
+                    : totalPages;
 
-        if (targetPage < firstPage || targetPage > lastPage) {
-            return;
-        }
+            return targetPage >= firstPage && targetPage <= lastPage;
+        };
 
-        setQuizReached(true);
-        if (!wasAutoOpened.current) {
-            wasAutoOpened.current = true;
-            if (!latestQuizAttempt) {
-                setQuizOpen(true);
+        let quizAutoOpening = false;
+        if (quiz && isPositionVisible(quiz.position)) {
+            setQuizReached(true);
+            if (!wasAutoOpened.current) {
+                wasAutoOpened.current = true;
+                if (!latestQuizAttempt) {
+                    setQuizOpen(true);
+                    quizAutoOpening = true;
+                }
             }
         }
-    }, [latestQuizAttempt, quiz]);
+
+        if (video && isPositionVisible(video.position)) {
+            setVideoReached(true);
+            if (!wasVideoAutoOpened.current) {
+                wasVideoAutoOpened.current = true;
+                if (!quizAutoOpening) {
+                    handleVideoOpenChange(true);
+                }
+            }
+        }
+    }, [handleVideoOpenChange, latestQuizAttempt, quiz, video]);
 
     const submitQuiz = (event: FormEvent) => {
         event.preventDefault();
@@ -178,6 +219,12 @@ export default function Topic({
     const positionLabel = quiz?.position === 'start'
         ? 'awal materi'
         : quiz?.position === 'middle'
+            ? 'tengah materi'
+            : 'akhir materi';
+
+    const videoPositionLabel = video?.position === 'start'
+        ? 'awal materi'
+        : video?.position === 'middle'
             ? 'tengah materi'
             : 'akhir materi';
 
@@ -267,7 +314,7 @@ export default function Topic({
                             />
                         </CardContent>
                     </Card>
-                ) : !topic.youtube_video_id && !topic.material_description && (
+                ) : (
                     <Card>
                         <CardContent>
                             <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -275,6 +322,107 @@ export default function Topic({
                             </p>
                         </CardContent>
                     </Card>
+                )}
+
+                {video && videoReached && (
+                    <Card className="border-teal-200 bg-teal-50/70 dark:border-teal-800 dark:bg-slate-900">
+                        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-col gap-1">
+                                <h2 className="text-sm font-bold text-teal-900 dark:text-teal-100">
+                                    Video materi tersedia
+                                </h2>
+                                <p className="text-sm text-slate-700 dark:text-slate-200">
+                                    Video berada di {videoPositionLabel}. Kamu bisa menontonnya sekarang atau membukanya kembali nanti.
+                                </p>
+                            </div>
+                            <Button variant="default" onClick={() => handleVideoOpenChange(true)} className="w-full sm:w-auto">
+                                Tonton video
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
+
+                {video && (
+                    <Dialog open={videoOpen} onOpenChange={handleVideoOpenChange}>
+                        <DialogContent className="sm:max-w-3xl">
+                            <DialogHeader>
+                                <DialogTitle>Video materi: {topic.title}</DialogTitle>
+                                <DialogDescription>
+                                    Video pendamping berada di {videoPositionLabel}.
+                                </DialogDescription>
+                            </DialogHeader>
+
+                            <div className="flex flex-col gap-4">
+                                {videoOpen && (
+                                    <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 dark:border-slate-700">
+                                        {!videoLoaded && (
+                                            <div
+                                                role="status"
+                                                aria-live="polite"
+                                                className="absolute inset-0 flex items-center justify-center bg-slate-950 p-4 text-center text-xs font-medium text-slate-200"
+                                            >
+                                                Memuat pemutar video YouTube...
+                                            </div>
+                                        )}
+                                        <iframe
+                                            src={`https://www.youtube.com/embed/${video.youtube_video_id}`}
+                                            title={`Video materi ${topic.title}`}
+                                            width={960}
+                                            height={540}
+                                            onLoad={() => {
+                                                setVideoLoaded(true);
+                                                setVideoLoadSlow(false);
+                                            }}
+                                            onError={() => {
+                                                setVideoLoadSlow(true);
+                                            }}
+                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                            allowFullScreen
+                                            className="relative z-10 h-full w-full border-0"
+                                        />
+                                    </div>
+                                )}
+
+                                {videoLoadSlow && (
+                                    <p
+                                        role="status"
+                                        className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-100"
+                                    >
+                                        Pemutar video membutuhkan waktu lebih lama atau tidak dapat dimuat pada jaringan ini. Gunakan tombol Buka di YouTube untuk menonton langsung.
+                                    </p>
+                                )}
+
+                                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                    Jika pemutar dibatasi oleh pemilik video atau tidak tampil di perangkatmu, buka langsung melalui tombol Buka di YouTube.
+                                </p>
+
+                                {video.description && (
+                                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/60">
+                                        <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                            Deskripsi Video
+                                        </h3>
+                                        <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                                            {video.description}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+
+                            <DialogFooter>
+                                <a
+                                    href={`https://www.youtube.com/watch?v=${video.youtube_video_id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={cn(buttonVariants({ variant: 'outline' }), 'sm:mr-auto')}
+                                >
+                                    Buka di YouTube
+                                </a>
+                                <Button type="button" variant="default" onClick={() => handleVideoOpenChange(false)}>
+                                    Tutup
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
                 )}
 
                 {quiz && quizReached && (
@@ -446,51 +594,6 @@ export default function Topic({
                             )}
                         </DialogContent>
                     </Dialog>
-                )}
-
-                {topic.youtube_video_id && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base">{hasPdfFile || topic.content_html ? "Video Penjelasan Pendamping" : "Video Materi"}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-4">
-                            <div className="aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 dark:border-slate-700">
-                                <iframe
-                                    src={`https://www.youtube.com/embed/${topic.youtube_video_id}`}
-                                    title={`Video materi ${topic.title}`}
-                                    width={960}
-                                    height={540}
-                                    loading="lazy"
-                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                    allowFullScreen
-                                    className="h-full w-full border-0"
-                                />
-                            </div>
-                            {topic.material_description && (
-                                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/60">
-                                    <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                                        Deskripsi Materi
-                                    </h3>
-                                    <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                                        {topic.material_description}
-                                    </p>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                )}
-
-                {!topic.youtube_video_id && topic.material_description && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base">Deskripsi Materi</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                                {topic.material_description}
-                            </p>
-                        </CardContent>
-                    </Card>
                 )}
 
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">

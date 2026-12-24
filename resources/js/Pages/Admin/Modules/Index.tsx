@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -37,11 +37,14 @@ interface AdminTopicItem {
     topic_code: string;
     title: string;
     order_index: number;
-    youtube_video_id: string | null;
-    material_description: string | null;
     has_pdf: boolean;
     pdf_original_name: string | null;
     pdf_size_label: string | null;
+    video: {
+        position: QuizPosition;
+        youtube_video_id: string;
+        description: string | null;
+    } | null;
     quiz: {
         position: QuizPosition;
         questions: QuizQuestionForm[];
@@ -49,6 +52,16 @@ interface AdminTopicItem {
 }
 
 type QuizPosition = 'start' | 'middle' | 'end';
+
+interface TopicVideoForm {
+    position: QuizPosition;
+    youtube_video_id: string;
+    description: string;
+}
+
+function positionShortLabel(position: QuizPosition): string {
+    return position === 'start' ? 'awal' : position === 'middle' ? 'tengah' : 'akhir';
+}
 
 interface QuizOptionForm {
     label: string;
@@ -89,8 +102,6 @@ const BANNER_THEMES = [
     { value: 'indigo', label: 'Biru Indigo' },
 ] as const;
 
-type MaterialType = 'pdf' | 'video';
-
 const createEmptyQuizQuestion = (): QuizQuestionForm => ({
     question_text: '',
     options: [
@@ -103,188 +114,17 @@ const createEmptyQuizQuestion = (): QuizQuestionForm => ({
     explanation: '',
 });
 
-function selectedMaterial<T extends { material_type: MaterialType; youtube_video_id: string; material_description: string; pdf_file: File | null }>(data: T): T {
-    return {
-        ...data,
-        pdf_file: data.material_type === 'pdf' ? data.pdf_file : null,
-        youtube_video_id: data.material_type === 'video' ? data.youtube_video_id : '',
-        material_description: data.material_type === 'video' ? data.material_description : '',
-    };
-}
-
-interface MaterialUploadProps {
-    id: string;
-    type: MaterialType;
-    layout?: 'grid' | 'stack';
-    pdfRequired: boolean;
-    youtubeUrl: string;
-    description: string;
-    error?: string;
-    descriptionError?: string;
-    onTypeChange: (type: MaterialType) => void;
-    onPdfChange: (file: File | null) => void;
-    onYoutubeUrlChange: (url: string) => void;
-    onDescriptionChange: (description: string) => void;
-}
-
-function MaterialUpload({
-    id,
-    type,
-    layout = 'stack',
-    pdfRequired,
-    youtubeUrl,
-    description,
-    error,
-    descriptionError,
-    onTypeChange,
-    onPdfChange,
-    onYoutubeUrlChange,
-    onDescriptionChange,
-}: MaterialUploadProps) {
-    const [descriptionExpanded, setDescriptionExpanded] = useState(() => Boolean(description.trim() || descriptionError));
-    const focusTarget = useRef<string | null>(null);
-    const descriptionInputId = `${id}-description`;
-    const addDescriptionBtnId = `${id}-add-description`;
-    const showDescriptionField = descriptionExpanded || Boolean(description.trim() || descriptionError);
-
-    useEffect(() => {
-        if (focusTarget.current) {
-            document.getElementById(focusTarget.current)?.focus();
-            focusTarget.current = null;
-        }
-    }, [showDescriptionField]);
-
-    const handleAddDescription = () => {
-        focusTarget.current = descriptionInputId;
-        setDescriptionExpanded(true);
-    };
-
-    const handleRemoveDescription = () => {
-        focusTarget.current = addDescriptionBtnId;
-        onDescriptionChange('');
-        setDescriptionExpanded(false);
-    };
-
-    return (
-        <div className="flex flex-col gap-3">
-            <div className={layout === 'grid' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'flex flex-col gap-3'}>
-                <div className="flex flex-col gap-1">
-                    <Label htmlFor={id + '-type'}>Jenis Materi</Label>
-                    <Select
-                        id={id + '-type'}
-                        value={type}
-                        onChange={(event) => onTypeChange(event.target.value === 'video' ? 'video' : 'pdf')}
-                    >
-                        <option value="pdf">PDF</option>
-                        <option value="video">Video YouTube</option>
-                    </Select>
-                </div>
-                <div className="flex flex-col gap-1">
-                    {type === 'pdf' ? (
-                        <>
-                            <Label htmlFor={id + '-pdf'}>Berkas PDF (Maks 20 MB){pdfRequired ? ' *' : ''}</Label>
-                            <Input
-                                key="pdf"
-                                id={id + '-pdf'}
-                                name="pdf_file"
-                                type="file"
-                                accept="application/pdf,.pdf"
-                                required={pdfRequired}
-                                aria-invalid={Boolean(error)}
-                                aria-describedby={error ? id + '-error' : undefined}
-                                onChange={(event) => onPdfChange(event.target.files?.[0] ?? null)}
-                            />
-                        </>
-                    ) : (
-                        <>
-                            <Label htmlFor={id + '-youtube'}>Tautan Video YouTube *</Label>
-                            <Input
-                                key="youtube"
-                                id={id + '-youtube'}
-                                name="youtube_video_id"
-                                type="url"
-                                required
-                                value={youtubeUrl}
-                                aria-invalid={Boolean(error)}
-                                aria-describedby={error ? id + '-error' : undefined}
-                                onChange={(event) => onYoutubeUrlChange(event.target.value)}
-                            />
-                        </>
-                    )}
-                    <FieldError id={id + '-error'} message={error} />
-                </div>
-            </div>
-
-            {type === 'video' && (
-                <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-900/50">
-                    {showDescriptionField ? (
-                        <>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <Label htmlFor={descriptionInputId}>Deskripsi Materi Video (Opsional)</Label>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="xs"
-                                    onClick={handleRemoveDescription}
-                                    className="text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/60 dark:hover:text-rose-200"
-                                >
-                                    <TrashBinIcon />
-                                    Hapus Deskripsi
-                                </Button>
-                            </div>
-                            <Textarea
-                                id={descriptionInputId}
-                                name="material_description"
-                                rows={3}
-                                maxLength={5000}
-                                value={description}
-                                placeholder="Tuliskan ringkasan isi atau poin penting video materi..."
-                                aria-invalid={Boolean(descriptionError)}
-                                aria-describedby={descriptionError ? `${descriptionInputId}-error` : `${descriptionInputId}-hint`}
-                                onChange={(event) => onDescriptionChange(event.target.value)}
-                            />
-                            <p id={`${descriptionInputId}-hint`} className="text-xs text-slate-600 dark:text-slate-300">
-                                Ditampilkan kepada mahasiswa di bawah pemutar video materi.
-                            </p>
-                            <FieldError id={`${descriptionInputId}-error`} message={descriptionError} />
-                        </>
-                    ) : (
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="min-w-0">
-                                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                                    Deskripsi Materi Video
-                                </p>
-                                <p className="text-xs text-slate-600 dark:text-slate-300">
-                                    Opsional: tambahkan ringkasan atau catatan pembelajaran untuk video ini.
-                                </p>
-                            </div>
-                            <Button
-                                id={addDescriptionBtnId}
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={handleAddDescription}
-                                className="w-full shrink-0 sm:w-auto"
-                            >
-                                <PlusIcon />
-                                Tambah Deskripsi Materi
-                            </Button>
-                        </div>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-}
-
 export default function Index({ modules, totalTopics, pdfTopicsCount, nextModuleNumber }: AdminModulesProps) {
     const [createOpen, setCreateOpen] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
     const [addTopicModule, setAddTopicModule] = useState<AdminModuleRow | null>(null);
     const [editingTopic, setEditingTopic] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
+    const [editingVideo, setEditingVideo] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
+    const [videoSubmitError, setVideoSubmitError] = useState<string | null>(null);
     const [editingQuiz, setEditingQuiz] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
     const [deletingModule, setDeletingModule] = useState<AdminModuleRow | null>(null);
     const [deletingTopic, setDeletingTopic] = useState<AdminTopicItem | null>(null);
+    const [deletingVideo, setDeletingVideo] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
     const [deletingQuiz, setDeletingQuiz] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
     const [reorderingModule, setReorderingModule] = useState<AdminModuleRow | null>(null);
     const [reorderItems, setReorderItems] = useState<AdminTopicItem[]>([]);
@@ -305,18 +145,12 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         banner_file: null as File | null,
         topic_code: `${nextModuleNumber}.1`,
         topic_title: '',
-        youtube_video_id: '',
-        material_description: '',
-        material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
 
     const addTopicForm = useForm({
         topic_code: '',
         title: '',
-        youtube_video_id: '',
-        material_description: '',
-        material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
     });
 
@@ -324,10 +158,13 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         _method: 'put',
         topic_code: '',
         title: '',
-        youtube_video_id: '',
-        material_description: '',
-        material_type: 'pdf' as MaterialType,
         pdf_file: null as File | null,
+    });
+
+    const videoForm = useForm<TopicVideoForm>({
+        position: 'end',
+        youtube_video_id: '',
+        description: '',
     });
 
     const importForm = useForm({
@@ -351,9 +188,6 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         addTopicForm.setData({
             topic_code: `${mod.module_number}.${mod.topics.length + 1}`,
             title: '',
-            youtube_video_id: '',
-            material_description: '',
-            material_type: 'pdf',
             pdf_file: null,
         });
     };
@@ -365,10 +199,18 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             _method: 'put',
             topic_code: topic.topic_code,
             title: topic.title,
-            youtube_video_id: topic.youtube_video_id ? `https://www.youtube.com/watch?v=${topic.youtube_video_id}` : '',
-            material_description: topic.material_description ?? '',
-            material_type: !topic.has_pdf && topic.youtube_video_id ? 'video' : 'pdf',
             pdf_file: null,
+        });
+    };
+
+    const openEditVideo = (mod: AdminModuleRow, topic: AdminTopicItem) => {
+        setEditingVideo({ module: mod, topic });
+        setVideoSubmitError(null);
+        videoForm.clearErrors();
+        videoForm.setData({
+            position: topic.video?.position ?? 'end',
+            youtube_video_id: topic.video ? `https://www.youtube.com/watch?v=${topic.video.youtube_video_id}` : '',
+            description: topic.video?.description ?? '',
         });
     };
 
@@ -433,7 +275,6 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
 
     const submitCreateModule = (event: FormEvent) => {
         event.preventDefault();
-        createForm.transform(selectedMaterial);
         createForm.post('/admin/modules', {
             forceFormData: true,
             preserveScroll: true,
@@ -449,7 +290,6 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         if (!addTopicModule) {
             return;
         }
-        addTopicForm.transform(selectedMaterial);
         addTopicForm.post(`/admin/modules/${addTopicModule.id}/topics`, {
             forceFormData: true,
             preserveScroll: true,
@@ -462,7 +302,6 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         if (!editingTopic) {
             return;
         }
-        editTopicForm.transform(selectedMaterial);
         editTopicForm.post(`/admin/topics/${editingTopic.topic.id}`, {
             forceFormData: true,
             preserveScroll: true,
@@ -503,6 +342,40 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             onFinish: () => {
                 setBusyDelete(false);
                 setDeletingTopic(null);
+            },
+        });
+    };
+
+    const submitVideo = (event: FormEvent) => {
+        event.preventDefault();
+        if (!editingVideo) {
+            return;
+        }
+        setVideoSubmitError(null);
+        videoForm.put(`/admin/topics/${editingVideo.topic.id}/video`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setVideoSubmitError(null);
+                setEditingVideo(null);
+            },
+            onError: (errors) => {
+                if (Object.keys(errors).length === 0) {
+                    setVideoSubmitError('Gagal menyimpan video materi. Periksa koneksi jaringan lalu coba lagi.');
+                }
+            },
+        });
+    };
+
+    const confirmDeleteVideo = () => {
+        if (!deletingVideo) {
+            return;
+        }
+        setBusyDelete(true);
+        router.delete(`/admin/topics/${deletingVideo.topic.id}/video`, {
+            preserveScroll: true,
+            onFinish: () => {
+                setBusyDelete(false);
+                setDeletingVideo(null);
             },
         });
     };
@@ -639,7 +512,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <EmptyState
                         icon={<BookOpenIcon className="size-8" />}
                         title="Belum ada modul edukasi"
-                        description="Tambahkan modul pertama beserta materi PDF atau video YouTube."
+                        description="Tambahkan modul pertama beserta materi PDF."
                         action={
                             <Button size="sm" onClick={() => setCreateOpen(true)}>
                                 <PlusIcon />
@@ -708,21 +581,32 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                                             <Badge color="success" size="sm">
                                                                 PDF: {tp.pdf_original_name || 'Tersedia'} {tp.pdf_size_label ? `(${tp.pdf_size_label})` : ''}
                                                             </Badge>
-                                                        ) : !tp.youtube_video_id && (
-                                                            <Badge color="warning" size="sm">Belum Ada Berkas Materi</Badge>
+                                                        ) : (
+                                                            <Badge color="warning" size="sm">Belum Ada Berkas PDF</Badge>
                                                         )}
-                                                        {tp.youtube_video_id && (
-                                                            <Badge color="info" size="sm">Video YouTube</Badge>
+                                                        {tp.video && (
+                                                            <Badge color="info" size="sm">
+                                                                Video ({positionShortLabel(tp.video.position)})
+                                                            </Badge>
+                                                        )}
+                                                        {tp.quiz && (
+                                                            <Badge color="primary" size="sm">
+                                                                Kuis ({positionShortLabel(tp.quiz.position)}, {tp.quiz.questions.length} soal)
+                                                            </Badge>
                                                         )}
                                                     </div>
-                                                    {tp.material_description && (
-                                                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                                                            {tp.material_description}
-                                                        </p>
-                                                    )}
                                                 </div>
 
-                                                <div className="flex shrink-0 items-center gap-1.5">
+                                                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                                    {(tp.has_pdf || tp.video) && (
+                                                        <Button
+                                                            variant={tp.video ? 'outline' : 'ghost'}
+                                                            size="xs"
+                                                            onClick={() => openEditVideo(mod, tp)}
+                                                        >
+                                                            {tp.video ? 'Atur Video' : 'Tambah Video'}
+                                                        </Button>
+                                                    )}
                                                     {(tp.has_pdf || tp.quiz) && (
                                                         <Button
                                                             variant={tp.quiz ? 'outline' : 'ghost'}
@@ -770,7 +654,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <DialogHeader>
                         <DialogTitle>Buat Modul Baru</DialogTitle>
                         <DialogDescription>
-                            Sertakan PDF atau tautan video YouTube untuk subbab pertama.
+                            Sertakan berkas PDF untuk subbab pertama. Video dan kuis dapat ditambahkan pada subbab PDF setelah tersimpan.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -920,24 +804,21 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                 </div>
                             </div>
 
-                            <MaterialUpload
-                                key={createOpen ? 'create-open' : 'create-closed'}
-                                id="m-material"
-                                layout="grid"
-                                type={createForm.data.material_type}
-                                pdfRequired={true}
-                                youtubeUrl={createForm.data.youtube_video_id}
-                                description={createForm.data.material_description}
-                                error={createForm.data.material_type === 'pdf' ? createForm.errors.pdf_file : createForm.errors.youtube_video_id}
-                                descriptionError={createForm.errors.material_description}
-                                onTypeChange={(type) => {
-                                    createForm.clearErrors('pdf_file', 'youtube_video_id', 'material_description');
-                                    createForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
-                                }}
-                                onPdfChange={(file) => createForm.setData('pdf_file', file)}
-                                onYoutubeUrlChange={(url) => createForm.setData('youtube_video_id', url)}
-                                onDescriptionChange={(desc) => createForm.setData('material_description', desc)}
-                            />
+                            <div className="flex flex-col gap-1">
+                                <Label htmlFor="m-material-pdf">Berkas PDF (Maks 20 MB) *</Label>
+                                <Input
+                                    key={createOpen ? 'create-pdf-open' : 'create-pdf-closed'}
+                                    id="m-material-pdf"
+                                    name="pdf_file"
+                                    type="file"
+                                    accept="application/pdf,.pdf"
+                                    required
+                                    aria-invalid={Boolean(createForm.errors.pdf_file)}
+                                    aria-describedby={createForm.errors.pdf_file ? 'm-material-pdf-error' : undefined}
+                                    onChange={(event) => createForm.setData('pdf_file', event.target.files?.[0] ?? null)}
+                                />
+                                <FieldError id="m-material-pdf-error" message={createForm.errors.pdf_file} />
+                            </div>
                         </fieldset>
 
                         <DialogFooter>
@@ -957,7 +838,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <DialogHeader>
                         <DialogTitle>Tambah Subbab ke Modul {addTopicModule?.module_number}</DialogTitle>
                         <DialogDescription>
-                            Unggah PDF atau masukkan tautan video YouTube.
+                            Unggah berkas PDF untuk materi subbab. Video dan kuis dapat diatur setelah subbab tersimpan.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -985,23 +866,21 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                             </div>
                         </div>
 
-                        <MaterialUpload
-                            key={addTopicModule ? `add-${addTopicModule.id}` : 'add-closed'}
-                            id="at-material"
-                            type={addTopicForm.data.material_type}
-                            pdfRequired={true}
-                            youtubeUrl={addTopicForm.data.youtube_video_id}
-                            description={addTopicForm.data.material_description}
-                            error={addTopicForm.data.material_type === 'pdf' ? addTopicForm.errors.pdf_file : addTopicForm.errors.youtube_video_id}
-                            descriptionError={addTopicForm.errors.material_description}
-                            onTypeChange={(type) => {
-                                addTopicForm.clearErrors('pdf_file', 'youtube_video_id', 'material_description');
-                                addTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
-                            }}
-                            onPdfChange={(file) => addTopicForm.setData('pdf_file', file)}
-                            onYoutubeUrlChange={(url) => addTopicForm.setData('youtube_video_id', url)}
-                            onDescriptionChange={(desc) => addTopicForm.setData('material_description', desc)}
-                        />
+                        <div className="flex flex-col gap-1">
+                            <Label htmlFor="at-material-pdf">Berkas PDF (Maks 20 MB) *</Label>
+                            <Input
+                                key={addTopicModule ? `add-pdf-${addTopicModule.id}` : 'add-pdf-closed'}
+                                id="at-material-pdf"
+                                name="pdf_file"
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                required
+                                aria-invalid={Boolean(addTopicForm.errors.pdf_file)}
+                                aria-describedby={addTopicForm.errors.pdf_file ? 'at-material-pdf-error' : undefined}
+                                onChange={(event) => addTopicForm.setData('pdf_file', event.target.files?.[0] ?? null)}
+                            />
+                            <FieldError id="at-material-pdf-error" message={addTopicForm.errors.pdf_file} />
+                        </div>
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setAddTopicModule(null)}>
@@ -1020,7 +899,7 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     <DialogHeader>
                         <DialogTitle>Edit Subbab {editingTopic?.topic.topic_code}</DialogTitle>
                         <DialogDescription>
-                            Pilih jenis materi. Untuk mempertahankan PDF yang sudah ada, kosongkan kolom berkas.
+                            Perbarui informasi subbab atau unggah PDF pengganti. Kosongkan kolom berkas jika tidak ingin mengganti berkas PDF yang sudah ada.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1048,23 +927,23 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                             </div>
                         </div>
 
-                        <MaterialUpload
-                            key={editingTopic ? `edit-${editingTopic.topic.id}` : 'edit-closed'}
-                            id="et-material"
-                            type={editTopicForm.data.material_type}
-                            pdfRequired={Boolean(editingTopic && !editingTopic.topic.has_pdf && editingTopic.topic.youtube_video_id)}
-                            youtubeUrl={editTopicForm.data.youtube_video_id}
-                            description={editTopicForm.data.material_description}
-                            error={editTopicForm.data.material_type === 'pdf' ? editTopicForm.errors.pdf_file : editTopicForm.errors.youtube_video_id}
-                            descriptionError={editTopicForm.errors.material_description}
-                            onTypeChange={(type) => {
-                                editTopicForm.clearErrors('pdf_file', 'youtube_video_id', 'material_description');
-                                editTopicForm.setData((data) => ({ ...data, material_type: type, pdf_file: null }));
-                            }}
-                            onPdfChange={(file) => editTopicForm.setData('pdf_file', file)}
-                            onYoutubeUrlChange={(url) => editTopicForm.setData('youtube_video_id', url)}
-                            onDescriptionChange={(desc) => editTopicForm.setData('material_description', desc)}
-                        />
+                        <div className="flex flex-col gap-1">
+                            <Label htmlFor="et-material-pdf">Ganti Berkas PDF (Maks 20 MB)</Label>
+                            <Input
+                                key={editingTopic ? `edit-pdf-${editingTopic.topic.id}` : 'edit-pdf-closed'}
+                                id="et-material-pdf"
+                                name="pdf_file"
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                aria-invalid={Boolean(editTopicForm.errors.pdf_file)}
+                                aria-describedby={editTopicForm.errors.pdf_file ? 'et-material-pdf-error' : 'et-material-pdf-hint'}
+                                onChange={(event) => editTopicForm.setData('pdf_file', event.target.files?.[0] ?? null)}
+                            />
+                            <p id="et-material-pdf-hint" className="text-xs text-slate-600 dark:text-slate-300">
+                                Kosongkan jika tidak ingin mengganti berkas PDF yang sudah ada.
+                            </p>
+                            <FieldError id="et-material-pdf-error" message={editTopicForm.errors.pdf_file} />
+                        </div>
 
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setEditingTopic(null)}>
@@ -1072,6 +951,123 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                             </Button>
                             <Button type="submit" disabled={editTopicForm.processing}>
                                 {editTopicForm.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={Boolean(editingVideo)}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setEditingVideo(null);
+                        setVideoSubmitError(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-xl">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Video Subbab {editingVideo?.topic.topic_code}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Atur titik kemunculan video YouTube dan deskripsi opsional. Video muncul saat halaman PDF yang dipilih terlihat.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitVideo} className="flex flex-col gap-4">
+                        {editingVideo && !editingVideo.topic.has_pdf && (
+                            <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                                Subbab ini tidak memiliki PDF. Video tidak tampil untuk mahasiswa sampai materi PDF tersedia.
+                            </p>
+                        )}
+
+                        {((videoForm.errors as Record<string, string | undefined>).topic_id || videoSubmitError) && (
+                            <div
+                                role="alert"
+                                className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-100"
+                            >
+                                {(videoForm.errors as Record<string, string | undefined>).topic_id ?? videoSubmitError}
+                            </div>
+                        )}
+
+                        <div className="flex flex-col gap-1">
+                            <Label htmlFor="video-position">Titik kemunculan video</Label>
+                            <Select
+                                id="video-position"
+                                value={videoForm.data.position}
+                                onChange={(event) => videoForm.setData('position', event.target.value as QuizPosition)}
+                                aria-invalid={Boolean(videoForm.errors.position)}
+                            >
+                                <option value="start">Awal materi</option>
+                                <option value="middle">Tengah materi</option>
+                                <option value="end">Akhir materi</option>
+                            </Select>
+                            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                Posisi tengah dihitung otomatis dari jumlah halaman PDF. Pada posisi akhir, video muncul saat halaman terakhir terlihat.
+                            </p>
+                            <FieldError message={videoForm.errors.position} />
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                            <Label htmlFor="video-youtube-url">Tautan Video YouTube *</Label>
+                            <Input
+                                id="video-youtube-url"
+                                name="youtube_video_id"
+                                type="url"
+                                required
+                                value={videoForm.data.youtube_video_id}
+                                placeholder="https://www.youtube.com/watch?v=..."
+                                aria-invalid={Boolean(videoForm.errors.youtube_video_id)}
+                                aria-describedby={videoForm.errors.youtube_video_id ? 'video-youtube-url-error' : undefined}
+                                onChange={(event) => videoForm.setData('youtube_video_id', event.target.value)}
+                            />
+                            <FieldError id="video-youtube-url-error" message={videoForm.errors.youtube_video_id} />
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                            <Label htmlFor="video-description">Deskripsi Video (Opsional)</Label>
+                            <Textarea
+                                id="video-description"
+                                name="description"
+                                rows={3}
+                                maxLength={5000}
+                                value={videoForm.data.description}
+                                placeholder="Tuliskan ringkasan isi atau poin penting video..."
+                                aria-invalid={Boolean(videoForm.errors.description)}
+                                aria-describedby={videoForm.errors.description ? 'video-description-error' : 'video-description-hint'}
+                                onChange={(event) => videoForm.setData('description', event.target.value)}
+                            />
+                            <p id="video-description-hint" className="text-xs text-slate-600 dark:text-slate-300">
+                                Ditampilkan kepada mahasiswa di bawah pemutar video dalam dialog.
+                            </p>
+                            <FieldError id="video-description-error" message={videoForm.errors.description} />
+                        </div>
+
+                        <DialogFooter>
+                            {editingVideo?.topic.video && (
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    className="sm:mr-auto"
+                                    onClick={() => {
+                                        setDeletingVideo(editingVideo);
+                                        setEditingVideo(null);
+                                    }}
+                                >
+                                    <TrashBinIcon />
+                                    Hapus video
+                                </Button>
+                            )}
+                            <Button type="button" variant="outline" onClick={() => setEditingVideo(null)}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={videoForm.processing || !editingVideo?.topic.has_pdf}
+                            >
+                                {videoForm.processing ? 'Menyimpan...' : 'Simpan video'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -1451,6 +1447,25 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                         </Button>
                         <Button type="button" variant="destructive" disabled={busyDelete} onClick={confirmDeleteTopic}>
                             {busyDelete ? 'Menghapus...' : 'Ya, Hapus Subbab'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={Boolean(deletingVideo)} onOpenChange={(open) => !open && setDeletingVideo(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Hapus video Subbab {deletingVideo?.topic.topic_code}?</DialogTitle>
+                        <DialogDescription>
+                            Video pendamping untuk <strong>{deletingVideo?.topic.title}</strong> akan dihapus dari materi ini.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setDeletingVideo(null)}>
+                            Batal
+                        </Button>
+                        <Button type="button" variant="destructive" disabled={busyDelete} onClick={confirmDeleteVideo}>
+                            {busyDelete ? 'Menghapus...' : 'Ya, Hapus Video'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

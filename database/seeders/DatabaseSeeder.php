@@ -137,7 +137,6 @@ class DatabaseSeeder extends Seeder
             'topic_code' => '1.1',
             'title' => 'Pengenalan Anatomi Organ Reproduksi Pria & Wanita',
             'order_index' => 1,
-            'youtube_video_id' => 'v3F4QW_h32M',
             'content_html' => '<p class="mb-4">Sistem reproduksi manusia dirancang dengan fungsi biologis yang saling melengkapi. Memahami organ reproduksi internal dan eksternal secara anatomis adalah langkah pertama dalam menjaga kesehatan organ vital secara mandiri.</p><h4 class="font-bold text-slate-800 dark:text-white mt-4 mb-2">1. Organ Reproduksi Wanita</h4><ul class="list-disc pl-5 space-y-2 mb-4"><li><strong>Vulva & Labia:</strong> Bagian terluar yang melindungi saluran uretra dan vagina.</li><li><strong>Vagina:</strong> Saluran berotot elastis yang menghubungkan leher rahim (serviks) dengan bagian luar tubuh.</li><li><strong>Uterus (Rahim):</strong> Organ berongga tempat perkembangan janin, yang dinding dalamnya (endometrium) meluruh secara berkala saat menstruasi.</li><li><strong>Tuba Fallopi & Ovarium:</strong> Pabrik sel telur (ovum) serta hormon estrogen dan progesteron.</li></ul><h4 class="font-bold text-slate-800 dark:text-white mt-4 mb-2">2. Organ Reproduksi Pria</h4><ul class="list-disc pl-5 space-y-2"><li><strong>Testis:</strong> Penghasil sperma dan hormon testosteron yang berada di dalam kantung skrotum.</li><li><strong>Epididimis & Vas Deferens:</strong> Saluran pematangan dan pengangkutan sperma.</li><li><strong>Kelenjar Prostat & Vesikula Seminalis:</strong> Penghasil cairan semen yang melindungi sel sperma.</li></ul>',
         ]);
 
@@ -146,7 +145,6 @@ class DatabaseSeeder extends Seeder
             'topic_code' => '1.2',
             'title' => 'Pubertas & Mekanisme Hormonal (Mimpi Basah & Siklus Haid)',
             'order_index' => 2,
-            'youtube_video_id' => 'e7zP-b-YnS0',
             'content_html' => '<p class="mb-4">Pubertas ditandai oleh kematangan aksis Hipotalamus-Hipofisis-Gonad yang memicu pelepasan hormon gonadotropin (GnRH, LH, FSH).</p><p class="mb-4">Pada pria, produksi sperma yang telah aktif akan dikeluarkan secara alami melalui proses emisi nokturnal (mimpi basah). Pada wanita, fluktuasi estrogen dan progesteron mengatur siklus menstruasi rata-rata 21-35 hari, dengan fase folikuler, ovulasi (pelepasan sel telur), dan fase luteal.</p>',
         ]);
 

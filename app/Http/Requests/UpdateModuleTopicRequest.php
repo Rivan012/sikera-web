@@ -15,7 +15,7 @@ class UpdateModuleTopicRequest extends ModuleMaterialRequest
         return [
             'topic_code' => [...$sometimes, 'required', 'string', 'max:20'],
             'title' => [...$sometimes, 'required', 'string', 'max:255'],
-            ...$this->materialRules(creating: false, partial: $partial),
+            ...$this->materialRules(creating: false),
         ];
     }
 

@@ -102,7 +102,6 @@ class ModuleExcelImportService
                             'topic_code' => $tpData['topic_code'],
                             'title' => $tpData['title'],
                             'order_index' => $tpData['order_index'],
-                            'youtube_video_id' => $tpData['youtube_video_id'] ?? $existingTopic->youtube_video_id,
                             'content_html' => $tpData['content_html'],
                         ]);
                         $topicsUpdated++;
@@ -113,7 +112,6 @@ class ModuleExcelImportService
                         'topic_code' => $tpData['topic_code'],
                         'title' => $tpData['title'],
                         'order_index' => $tpData['order_index'],
-                        'youtube_video_id' => $tpData['youtube_video_id'] ?? null,
                         'content_html' => $tpData['content_html'],
                     ]);
                     $topicsCreated++;

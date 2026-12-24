@@ -39,12 +39,7 @@ class StoreModuleRequest extends ModuleMaterialRequest
             'estimated_time.required' => 'Estimasi waktu belajar wajib diisi.',
             'topic_code.required' => 'Kode subbab pertama wajib diisi.',
             'topic_title.required' => 'Judul subbab pertama wajib diisi.',
-            'pdf_file.required_if' => 'Berkas PDF materi subbab pertama wajib diunggah.',
-            'pdf_file.required_without_all' => 'Berkas PDF materi subbab pertama wajib diunggah.',
-            'pdf_file.file' => 'Berkas PDF materi tidak valid.',
-            'pdf_file.mimes' => 'Berkas materi subbab harus berformat PDF (.pdf).',
-            'pdf_file.mimetypes' => 'Berkas materi subbab harus berupa dokumen PDF yang valid.',
-            'pdf_file.max' => 'Ukuran berkas PDF maksimal 20 MB.',
+            'pdf_file.required' => 'Berkas PDF materi subbab pertama wajib diunggah.',
         ];
     }
 }

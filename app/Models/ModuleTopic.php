@@ -58,6 +58,14 @@ class ModuleTopic extends Model
         return $this->hasOne(ModuleTopicQuiz::class);
     }
 
+    /**
+     * @return HasOne<ModuleTopicVideo, $this>
+     */
+    public function video(): HasOne
+    {
+        return $this->hasOne(ModuleTopicVideo::class);
+    }
+
     public function hasPdf(): bool
     {
         return filled($this->pdf_path);

@@ -6,6 +6,7 @@ use App\Http\Requests\ReorderModuleTopicsRequest;
 use App\Http\Requests\StoreModuleRequest;
 use App\Http\Requests\StoreModuleTopicQuizRequest;
 use App\Http\Requests\StoreModuleTopicRequest;
+use App\Http\Requests\StoreModuleTopicVideoRequest;
 use App\Http\Requests\UpdateModuleTopicRequest;
 use App\Models\EducationalModule;
 use App\Models\ModuleTopic;
@@ -14,6 +15,7 @@ use App\Services\ModuleExcelImportService;
 use App\Services\ModuleMaterialService;
 use App\Services\ModuleTopicPdfService;
 use App\Services\ModuleTopicQuizService;
+use App\Services\ModuleTopicVideoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -39,6 +41,7 @@ class AdminModuleController extends Controller
         $modules = EducationalModule::with([
             'topics' => fn ($q) => $q->orderBy('order_index'),
             'topics.quiz.questions',
+            'topics.video',
         ])
             ->orderBy('module_number')
             ->get();
@@ -62,11 +65,14 @@ class AdminModuleController extends Controller
                 'topic_code' => $tp->topic_code,
                 'title' => $tp->title,
                 'order_index' => $tp->order_index,
-                'youtube_video_id' => $tp->youtube_video_id,
-                'material_description' => $tp->material_description,
                 'has_pdf' => $tp->hasPdf(),
                 'pdf_original_name' => $tp->pdf_original_name,
                 'pdf_size_label' => $tp->formattedPdfSize(),
+                'video' => $tp->video ? [
+                    'position' => $tp->video->position,
+                    'youtube_video_id' => $tp->video->youtube_video_id,
+                    'description' => $tp->video->description,
+                ] : null,
                 'quiz' => $tp->quiz ? [
                     'position' => $tp->quiz->position,
                     'questions' => $tp->quiz->questions->map(fn ($question): array => [
@@ -214,6 +220,31 @@ class AdminModuleController extends Controller
 
         return redirect()->route('admin.modules.index')
             ->with('success', 'Kuis materi berhasil dihapus.');
+    }
+
+    public function saveTopicVideo(
+        StoreModuleTopicVideoRequest $request,
+        int $topicId,
+        ModuleTopicVideoService $videoService,
+    ): RedirectResponse {
+        $topic = ModuleTopic::findOrFail($topicId);
+        $wasCreated = ! $topic->video()->exists();
+
+        $videoService->saveVideo($topic, $request->validated());
+
+        return redirect()->route('admin.modules.index')
+            ->with('success', $wasCreated ? 'Video materi berhasil ditambahkan.' : 'Video materi berhasil diperbarui.');
+    }
+
+    public function destroyTopicVideo(int $topicId): RedirectResponse
+    {
+        $this->authorizeAdmin();
+
+        $topic = ModuleTopic::findOrFail($topicId);
+        $topic->video()->firstOrFail()->delete();
+
+        return redirect()->route('admin.modules.index')
+            ->with('success', 'Video materi berhasil dihapus.');
     }
 
     public function destroy(int $id, ModuleTopicPdfService $pdfService): RedirectResponse

@@ -64,7 +64,6 @@ class ModulePdfFlipbookTest extends TestCase
             'estimated_time' => '15 Menit',
             'topic_code' => '5.1',
             'topic_title' => 'Etika Privasi Digital',
-            'youtube_video_id' => 'https://youtu.be/v3F4QW_h32M',
             'pdf_file' => $this->fakePdf('etika-privasi.pdf'),
         ]);
 
@@ -78,7 +77,7 @@ class ModulePdfFlipbookTest extends TestCase
         $this->assertNotNull($topic);
         $this->assertSame('5.1', $topic->topic_code);
         $this->assertSame('etika-privasi.pdf', $topic->pdf_original_name);
-        $this->assertSame('v3F4QW_h32M', $topic->youtube_video_id);
+        $this->assertNull($topic->video);
         $this->assertNull($topic->content_html);
         $this->assertGreaterThan(0, $topic->pdf_size);
         Storage::disk('local')->assertExists($topic->pdf_path);
@@ -143,7 +142,6 @@ class ModulePdfFlipbookTest extends TestCase
         $updateResponse = $this->actingAs($this->admin)->put(route('admin.topics.update', $topic->id), [
             'topic_code' => '7.1',
             'title' => 'Subbab Versi Revisi',
-            'youtube_video_id' => 'https://www.youtube.com/watch?v=e7zP-b-YnS0',
             'pdf_file' => $this->fakePdf('versi-2.pdf'),
         ]);
 
@@ -152,7 +150,7 @@ class ModulePdfFlipbookTest extends TestCase
 
         $topic->refresh();
         $this->assertSame('Subbab Versi Revisi', $topic->title);
-        $this->assertSame('e7zP-b-YnS0', $topic->youtube_video_id);
+        $this->assertNull($topic->video);
         $this->assertSame('versi-2.pdf', $topic->pdf_original_name);
         $this->assertNotSame($oldPath, $topic->pdf_path);
         Storage::disk('local')->assertMissing($oldPath);

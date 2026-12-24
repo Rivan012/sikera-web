@@ -128,6 +128,8 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::post('/admin/modules/{id}/topics', [AdminModuleController::class, 'storeTopic'])->name('admin.modules.topics.store');
     Route::put('/admin/topics/{topicId}/quiz', [AdminModuleController::class, 'saveTopicQuiz'])->name('admin.topics.quiz.save');
     Route::delete('/admin/topics/{topicId}/quiz', [AdminModuleController::class, 'destroyTopicQuiz'])->name('admin.topics.quiz.destroy');
+    Route::put('/admin/topics/{topicId}/video', [AdminModuleController::class, 'saveTopicVideo'])->name('admin.topics.video.save');
+    Route::delete('/admin/topics/{topicId}/video', [AdminModuleController::class, 'destroyTopicVideo'])->name('admin.topics.video.destroy');
     Route::put('/admin/topics/{id}', [AdminModuleController::class, 'updateTopic'])->name('admin.topics.update');
     Route::delete('/admin/modules/{id}', [AdminModuleController::class, 'destroy'])->name('admin.modules.destroy');
     Route::delete('/admin/topics/{id}', [AdminModuleController::class, 'destroyTopic'])->name('admin.topics.destroy');

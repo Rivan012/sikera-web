@@ -104,7 +104,9 @@ class EducationalModuleController extends Controller
     public function show(int $id, EvaluationEligibilityService $eligibility): Response|RedirectResponse
     {
         $user = Auth::user();
-        $module = EducationalModule::with(['topics' => fn ($q) => $q->orderBy('order_index')])->findOrFail($id);
+        $module = EducationalModule::with([
+            'topics' => fn ($q) => $q->orderBy('order_index')->with('video:id,module_topic_id'),
+        ])->findOrFail($id);
         $access = $eligibility->getModuleAccess($user, $module);
 
         if ($user->isMahasiswa() && ($redirect = $this->redirectIfLocked($module, $access))) {
@@ -126,8 +128,7 @@ class EducationalModuleController extends Controller
             'order_index' => $topic->order_index,
             'has_pdf' => $topic->hasPdf(),
             'pdf_size_label' => $topic->formattedPdfSize(),
-            'has_video' => filled($topic->youtube_video_id),
-            'material_description' => $topic->material_description,
+            'has_video' => $topic->hasPdf() && $topic->video !== null,
             'is_completed' => in_array($topic->id, $completedTopicIds, true),
         ]);
 
@@ -200,6 +201,7 @@ class EducationalModuleController extends Controller
         $hasPdfFile = $pdfService->exists($topic->pdf_path);
         $pdfUrl = $hasPdfFile ? route('modules.topic.pdf', [$module->id, $topic->id]) : null;
         $quiz = $hasPdfFile ? $topic->quiz()->with('questions')->first() : null;
+        $video = $hasPdfFile ? $topic->video()->first() : null;
         $latestQuizAttempt = $quiz?->attempts()
             ->where('user_id', $user->id)
             ->orderByDesc('submitted_at')
@@ -219,8 +221,6 @@ class EducationalModuleController extends Controller
                 'pdf_original_name' => $topic->pdf_original_name,
                 'pdf_size_label' => $topic->formattedPdfSize(),
                 'pdf_version' => (string) ($topic->updated_at?->timestamp ?? $topic->pdf_size ?? 1),
-                'youtube_video_id' => $topic->youtube_video_id,
-                'material_description' => $topic->material_description,
                 'content_html' => $topic->content_html,
             ],
             'allTopics' => $allTopics->map(fn (ModuleTopic $item): array => [
@@ -245,6 +245,11 @@ class EducationalModuleController extends Controller
             ] : null,
             'hasPdfFile' => $hasPdfFile,
             'pdfUrl' => $pdfUrl,
+            'video' => $video ? [
+                'position' => $video->position,
+                'youtube_video_id' => $video->youtube_video_id,
+                'description' => $video->description,
+            ] : null,
             'quiz' => $quiz ? [
                 'position' => $quiz->position,
                 'questions' => $quiz->questions->map(fn ($question): array => [
