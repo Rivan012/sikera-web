@@ -5,11 +5,204 @@ namespace App\Services;
 use App\Models\EducationalModule;
 use App\Models\EvaluationResponse;
 use App\Models\ModuleProgress;
+use App\Models\TestQuestion;
 use App\Models\User;
+use Illuminate\Support\Collection;
 
 class EvaluationEligibilityService
 {
     public const POSTTEST_DELAY_DAYS = 3;
+
+    public function hasCompletedPretest(User $user): bool
+    {
+        if ($user->isAdmin() || (bool) $user->pretest_completed) {
+            return true;
+        }
+
+        return EvaluationResponse::where('user_id', $user->id)
+            ->where('type', 'pre_test')
+            ->exists();
+    }
+
+    /**
+     * Status pengerjaan Pre-Test awal terpadu (1x saja untuk mahasiswa).
+     *
+     * @return array{
+     *     state: string,
+     *     has_completed_pretest: bool,
+     *     has_submitted_pretest: bool,
+     *     is_pretest_unlocked: bool,
+     *     score: float|null,
+     *     submitted_at: string|null,
+     *     submitted_at_label: string|null,
+     *     total_questions: int
+     * }
+     */
+    public function getPretestStatus(User $user): array
+    {
+        $responses = EvaluationResponse::where('user_id', $user->id)
+            ->where('type', 'pre_test')
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $generalLatest = $responses->firstWhere('module_number', null);
+        $perModuleLatest = $responses
+            ->whereNotNull('module_number')
+            ->unique('module_number');
+
+        $score = null;
+        $submittedAt = null;
+
+        if ($generalLatest !== null) {
+            $score = round((float) $generalLatest->total_score, 1);
+            $submittedAt = $generalLatest->submitted_at;
+        } elseif ($perModuleLatest->isNotEmpty()) {
+            $score = round((float) $perModuleLatest->avg('total_score'), 1);
+            $submittedAt = $perModuleLatest->first()?->submitted_at;
+        }
+
+        $hasSubmitted = $responses->isNotEmpty() || (bool) $user->pretest_completed;
+        $isUnlocked = $user->isAdmin() || ! $hasSubmitted;
+
+        return [
+            'state' => $hasSubmitted ? 'completed' : 'ready',
+            'has_completed_pretest' => $user->isAdmin() || $hasSubmitted,
+            'has_submitted_pretest' => $hasSubmitted,
+            'is_pretest_unlocked' => $isUnlocked,
+            'score' => $score,
+            'submitted_at' => $submittedAt?->toIso8601String(),
+            'submitted_at_label' => $submittedAt?->format('d M Y, H:i'),
+            'total_questions' => TestQuestion::preTest()->count(),
+        ];
+    }
+
+    /**
+     * Hitung status kunci berurutan setiap modul (Pre-Test -> Modul 1 -> Modul 2 -> ...).
+     *
+     * @param  Collection<int, EducationalModule>|null  $modules
+     * @param  Collection<int, int>|null  $completedTopicIds
+     * @return array<int, array{
+     *     is_locked: bool,
+     *     lock_reason: string|null,
+     *     required_module_id: int|null,
+     *     required_module_number: int|null,
+     *     required_module_title: string|null,
+     *     completed_topics: int,
+     *     total_topics: int,
+     *     is_completed: bool,
+     *     next_module_id: int|null,
+     *     next_module_number: int|null,
+     *     next_module_title: string|null
+     * }>
+     */
+    public function getModuleAccessMap(
+        User $user,
+        ?Collection $modules = null,
+        ?Collection $completedTopicIds = null,
+    ): array {
+        $orderedModules = ($modules ?? EducationalModule::with(['topics:id,educational_module_id'])
+            ->orderBy('module_number')
+            ->get())->values();
+
+        if ($completedTopicIds === null) {
+            $allTopicIds = $orderedModules->flatMap(fn (EducationalModule $m) => $m->topics->pluck('id'))->values();
+            $completedTopicIds = $allTopicIds->isEmpty()
+                ? collect()
+                : ModuleProgress::where('user_id', $user->id)
+                    ->whereIn('module_topic_id', $allTopicIds)
+                    ->where('is_completed', true)
+                    ->pluck('module_topic_id')
+                    ->flip();
+        }
+
+        $hasPretest = $this->hasCompletedPretest($user);
+        $isAdmin = $user->isAdmin();
+        $blockingModule = null;
+        $accessMap = [];
+        $count = $orderedModules->count();
+
+        for ($i = 0; $i < $count; $i++) {
+            /** @var EducationalModule $module */
+            $module = $orderedModules[$i];
+            /** @var EducationalModule|null $nextModule */
+            $nextModule = $i + 1 < $count ? $orderedModules[$i + 1] : null;
+
+            $topicIds = $module->topics->pluck('id');
+            $totalTopics = $topicIds->count();
+            $completedTopics = $topicIds->filter(fn ($id): bool => $completedTopicIds->has($id))->count();
+            $isCompleted = $totalTopics > 0 && $completedTopics >= $totalTopics;
+
+            $isLocked = false;
+            $lockReason = null;
+            $requiredModule = null;
+
+            if (! $isAdmin) {
+                if (! $hasPretest) {
+                    $isLocked = true;
+                    $lockReason = 'pretest_required';
+                } elseif ($blockingModule !== null) {
+                    $isLocked = true;
+                    $lockReason = 'previous_module_incomplete';
+                    $requiredModule = $blockingModule;
+                }
+            }
+
+            $accessMap[$module->id] = [
+                'is_locked' => $isLocked,
+                'lock_reason' => $lockReason,
+                'required_module_id' => $requiredModule?->id,
+                'required_module_number' => $requiredModule?->module_number,
+                'required_module_title' => $requiredModule?->title,
+                'completed_topics' => $completedTopics,
+                'total_topics' => $totalTopics,
+                'is_completed' => $isCompleted,
+                'next_module_id' => $nextModule?->id,
+                'next_module_number' => $nextModule?->module_number,
+                'next_module_title' => $nextModule?->title,
+            ];
+
+            if ($blockingModule === null && $totalTopics > 0 && ! $isCompleted) {
+                $blockingModule = $module;
+            }
+        }
+
+        return $accessMap;
+    }
+
+    /**
+     * @return array{
+     *     is_locked: bool,
+     *     lock_reason: string|null,
+     *     required_module_id: int|null,
+     *     required_module_number: int|null,
+     *     required_module_title: string|null,
+     *     completed_topics: int,
+     *     total_topics: int,
+     *     is_completed: bool,
+     *     next_module_id: int|null,
+     *     next_module_number: int|null,
+     *     next_module_title: string|null
+     * }
+     */
+    public function getModuleAccess(User $user, EducationalModule $module): array
+    {
+        $map = $this->getModuleAccessMap($user);
+
+        return $map[$module->id] ?? [
+            'is_locked' => ! $this->hasCompletedPretest($user),
+            'lock_reason' => $this->hasCompletedPretest($user) ? null : 'pretest_required',
+            'required_module_id' => null,
+            'required_module_number' => null,
+            'required_module_title' => null,
+            'completed_topics' => 0,
+            'total_topics' => 0,
+            'is_completed' => false,
+            'next_module_id' => null,
+            'next_module_number' => null,
+            'next_module_title' => null,
+        ];
+    }
 
     /**
      * Sinkronisasi status ketuntasan seluruh modul mahasiswa dan hitung jeda 3 hari Post-Test.
@@ -81,7 +274,7 @@ class EvaluationEligibilityService
             : 0;
 
         $isUnlocked = $user->isAdmin()
-            || ($allCompleted && $availableAt !== null && $now->greaterThanOrEqualTo($availableAt));
+            || (! $hasCompletedPosttest && $allCompleted && $availableAt !== null && $now->greaterThanOrEqualTo($availableAt));
 
         $state = 'locked_incomplete';
         if ($hasCompletedPosttest) {

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\EducationalModule;
 use App\Models\EvaluationResponse;
 use App\Models\ModuleProgress;
 use App\Models\ModuleTopic;
@@ -59,24 +58,24 @@ class LikertEvaluationQuestionsTest extends TestCase
 
         $this->actingAs($this->admin)
             ->post(route('admin.pretest-questions.store'), [
-                'module_target' => 1,
                 'answer_format' => 'likert',
                 'question_text' => 'Seberapa rutin Anda mengganti pembalut setiap 4 sampai 6 jam saat haid?',
                 'options' => $likertSixOptions,
                 'explanation' => 'Skala perilaku kebersihan menstruasi 0 sampai 5.',
             ])
-            ->assertRedirect(route('admin.pretest-questions.index', ['module' => 1]));
+            ->assertRedirect(route('admin.pretest-questions.index'));
 
         $preQuestion = TestQuestion::preTest()
             ->where('question_text', 'Seberapa rutin Anda mengganti pembalut setiap 4 sampai 6 jam saat haid?')
             ->firstOrFail();
 
         $this->assertSame(TestQuestion::FORMAT_LIKERT, $preQuestion->answer_format);
+        $this->assertNull($preQuestion->module_target);
         $this->assertNull($preQuestion->correct_answer);
         $this->assertSame($likertSixOptions, $preQuestion->options);
 
         $this->actingAs($this->admin)
-            ->get(route('admin.pretest-questions.index', ['module' => 1]))
+            ->get(route('admin.pretest-questions.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/PretestQuestions/Index')
@@ -101,12 +100,11 @@ class LikertEvaluationQuestionsTest extends TestCase
 
         $this->actingAs($this->admin)
             ->put(route('admin.pretest-questions.update', $preQuestion->id), [
-                'module_target' => 1,
                 'answer_format' => 'likert',
                 'question_text' => 'Pernyataan unfavorable kebersihan menstruasi',
                 'options' => $reversedLikert,
             ])
-            ->assertRedirect(route('admin.pretest-questions.index', ['module' => 1]));
+            ->assertRedirect(route('admin.pretest-questions.index'));
 
         $preQuestion->refresh();
         $this->assertSame(5, $preQuestion->options[0]['points']);
@@ -114,7 +112,6 @@ class LikertEvaluationQuestionsTest extends TestCase
 
         $this->actingAs($this->admin)
             ->put(route('admin.pretest-questions.update', $preQuestion->id), [
-                'module_target' => 1,
                 'answer_format' => 'multiple_choice',
                 'question_text' => 'Diubah kembali menjadi pilihan ganda',
                 'options' => [
@@ -123,7 +120,7 @@ class LikertEvaluationQuestionsTest extends TestCase
                 ],
                 'correct_answer' => 'A',
             ])
-            ->assertRedirect(route('admin.pretest-questions.index', ['module' => 1]));
+            ->assertRedirect(route('admin.pretest-questions.index'));
 
         $preQuestion->refresh();
         $this->assertSame(TestQuestion::FORMAT_MULTIPLE_CHOICE, $preQuestion->answer_format);
@@ -272,14 +269,13 @@ class LikertEvaluationQuestionsTest extends TestCase
 
     public function test_evaluasi_mahasiswa_menyembunyikan_poin_likert_dan_menghitung_skor_campuran_serta_ngain(): void
     {
-        $module1 = EducationalModule::where('module_number', 1)->firstOrFail();
-        TestQuestion::preTest()->where('module_target', 1)->delete();
+        TestQuestion::preTest()->delete();
 
         $preMc = TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
             'answer_format' => TestQuestion::FORMAT_MULTIPLE_CHOICE,
-            'module_target' => 1,
-            'question_text' => 'Soal PG Pre-Test Modul 1',
+            'module_target' => null,
+            'question_text' => 'Soal PG Pre-Test Umum',
             'options' => [
                 ['label' => 'A', 'text' => 'Benar'],
                 ['label' => 'B', 'text' => 'Salah'],
@@ -290,8 +286,8 @@ class LikertEvaluationQuestionsTest extends TestCase
         $preLikert = TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
             'answer_format' => TestQuestion::FORMAT_LIKERT,
-            'module_target' => 1,
-            'question_text' => 'Soal Likert Pre-Test Modul 1 (0 sampai 5)',
+            'module_target' => null,
+            'question_text' => 'Soal Likert Pre-Test Umum (0 sampai 5)',
             'options' => [
                 ['label' => 'A', 'text' => 'Sangat Tidak Setuju', 'points' => 0],
                 ['label' => 'B', 'text' => 'Tidak Setuju', 'points' => 1],
@@ -303,10 +299,10 @@ class LikertEvaluationQuestionsTest extends TestCase
 
         // 1. Cek halaman Pre-Test mahasiswa tidak membocorkan poin maupun correct_answer
         $this->actingAs($this->mahasiswa)
-            ->get(route('modules.pretest.show', $module1->id))
+            ->get(route('pretest.show'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Evaluation/ModulePretest')
+                ->component('Evaluation/Pretest')
                 ->where('questions.0.answer_format', 'multiple_choice')
                 ->missing('questions.0.correct_answer')
                 ->where('questions.1.answer_format', 'likert')
@@ -318,7 +314,7 @@ class LikertEvaluationQuestionsTest extends TestCase
         // 2. Cek API Pre-Test mahasiswa tidak membocorkan poin maupun correct_answer
         $mhsToken = $this->mahasiswa->createToken('mhs-likert')->plainTextToken;
         $this->withToken($mhsToken)
-            ->getJson("/api/v1/modules/{$module1->id}/pretest")
+            ->getJson('/api/v1/pretest')
             ->assertOk()
             ->assertJsonPath('data.questions.1.answer_format', 'likert')
             ->assertJsonMissingPath('data.questions.1.options.0.points')
@@ -326,18 +322,18 @@ class LikertEvaluationQuestionsTest extends TestCase
 
         // 3. Kirim Pre-Test via Web: PG salah (0/1 = 0.0) + Likert pilih C (3/5 = 0.6) -> avg 0.3 -> skor 30
         $this->actingAs($this->mahasiswa)
-            ->post(route('modules.pretest.submit', $module1->id), [
+            ->post(route('pretest.submit'), [
                 'answers' => [
                     $preMc->id => 'B',
                     $preLikert->id => 'C',
                 ],
             ])
-            ->assertRedirect(route('modules.show', $module1->id));
+            ->assertRedirect(route('pretest.show'));
 
         $this->assertDatabaseHas('evaluation_responses', [
             'user_id' => $this->mahasiswa->id,
             'type' => 'pre_test',
-            'module_number' => 1,
+            'module_number' => null,
             'total_score' => 30,
         ]);
 
@@ -408,7 +404,7 @@ class LikertEvaluationQuestionsTest extends TestCase
         // Kirim Post-Test via Web:
         // PG benar = 1.0, Likert4 pilih D (4/4) = 1.0, Likert5 pilih B (2/5) = 0.4
         // Avg ratio = 2.4 / 3 = 0.8 -> skor 80
-        // Pre-Test avg = 30 -> N-Gain = (80 - 30) / (100 - 30) = 50 / 70 = 0.714
+        // Pre-Test = 30 -> N-Gain = (80 - 30) / (100 - 30) = 50 / 70 = 0.714
         $this->actingAs($this->mahasiswa)
             ->post('/posttest', [
                 'answers' => [
@@ -427,8 +423,47 @@ class LikertEvaluationQuestionsTest extends TestCase
         $this->assertSame(80, (int) $postResponse->total_score);
         $this->assertSame(0.714, (float) $postResponse->n_gain_score);
 
-        // Cek juga submit via API Mobile menghasilkan skor yang sama persis (80)
+        // Kirim ulang Post-Test ditolak (1x saja)
         $this->withToken($mhsToken)
+            ->postJson('/api/v1/posttest', [
+                'answers' => [
+                    $postMc->id => 'A',
+                    $postLikert4->id => 'D',
+                    $postLikert5->id => 'B',
+                ],
+            ])
+            ->assertForbidden()
+            ->assertJsonPath('reason', 'already_completed');
+
+        // Verifikasi submit via API Mobile oleh mahasiswa kedua menghasilkan skor & N-Gain yang sama persis (80, 0.714)
+        $secondStudent = User::factory()->create([
+            'role' => 'mahasiswa',
+            'gender' => 'P',
+            'is_biodata_filled' => true,
+            'pretest_completed' => false,
+            'posttest_completed' => false,
+            'all_modules_completed_at' => now()->subDays(4),
+        ]);
+        foreach (ModuleTopic::all() as $topic) {
+            ModuleProgress::updateOrCreate(
+                ['user_id' => $secondStudent->id, 'module_topic_id' => $topic->id],
+                ['is_completed' => true, 'completed_at' => now()]
+            );
+        }
+        $secondToken = $secondStudent->createToken('mhs-likert-2')->plainTextToken;
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($secondToken)
+            ->postJson('/api/v1/pretest', [
+                'answers' => [
+                    $preMc->id => 'B',
+                    $preLikert->id => 'C',
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.score', 30);
+
+        $this->withToken($secondToken)
             ->postJson('/api/v1/posttest', [
                 'answers' => [
                     $postMc->id => 'A',
@@ -440,29 +475,6 @@ class LikertEvaluationQuestionsTest extends TestCase
             ->assertJsonPath('data.posttest_score', 80)
             ->assertJsonPath('data.n_gain_score', 0.714)
             ->assertJsonPath('data.correct_answers', 2);
-
-        // Cek submit Pre-Test via API Mobile untuk modul 2 dengan soal murni Likert
-        $module2 = EducationalModule::where('module_number', 2)->firstOrFail();
-        TestQuestion::preTest()->where('module_target', 2)->delete();
-        $mod2Likert = TestQuestion::create([
-            'question_type' => TestQuestion::TYPE_PRETEST,
-            'answer_format' => TestQuestion::FORMAT_LIKERT,
-            'module_target' => 2,
-            'question_text' => 'Likert Modul 2',
-            'options' => [
-                ['label' => 'A', 'text' => 'Nol', 'points' => 0],
-                ['label' => 'B', 'text' => 'Empat', 'points' => 4],
-                ['label' => 'C', 'text' => 'Lima', 'points' => 5],
-            ],
-            'correct_answer' => null,
-        ]);
-
-        $this->withToken($mhsToken)
-            ->postJson("/api/v1/modules/{$module2->id}/pretest", [
-                'answers' => [$mod2Likert->id => 'B'],
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.score', 80);
 
         // 5. Admin melihat rincian jawaban evaluasi & mengekspor Excel tanpa error
         $this->actingAs($this->admin)

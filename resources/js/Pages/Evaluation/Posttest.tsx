@@ -10,7 +10,7 @@ import { formatDateId } from '@/constants/akademik';
 import { useCountdown } from '@/hooks/use-countdown';
 import { BookOpenIcon, CheckIcon, ClipboardCheckIcon, ClockIcon, LockIcon } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
-import type { PosttestGate, TestQuestionItem } from '@/types/sikera';
+import type { ModuleLockReason, PosttestGate, TestQuestionItem } from '@/types/sikera';
 
 interface ModuleCompletionItem {
     id: number;
@@ -19,7 +19,9 @@ interface ModuleCompletionItem {
     completed_topics: number;
     total_topics: number;
     is_completed: boolean;
-    pretest_score?: number | null;
+    is_locked?: boolean;
+    lock_reason?: ModuleLockReason;
+    required_module_number?: number | null;
 }
 
 interface PosttestPageProps {
@@ -122,7 +124,7 @@ export default function Posttest({
                             {modulesProgress.length > 0 && (
                                 <div className="flex flex-col gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
                                     <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                                        Rincian Nilai Pre-Test per Modul
+                                        Progres Ketuntasan Modul
                                     </p>
                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                         {modulesProgress.map((mod) => (
@@ -134,12 +136,10 @@ export default function Posttest({
                                                     Modul {mod.module_number}: {mod.title}
                                                 </span>
                                                 <Badge
-                                                    color={mod.pretest_score !== null && mod.pretest_score !== undefined ? 'info' : 'gray'}
+                                                    color={mod.is_completed ? 'success' : 'gray'}
                                                     size="sm"
                                                 >
-                                                    {mod.pretest_score !== null && mod.pretest_score !== undefined
-                                                        ? `${mod.pretest_score}/100`
-                                                        : 'Belum ada'}
+                                                    {mod.completed_topics}/{mod.total_topics}
                                                 </Badge>
                                             </div>
                                         ))}
@@ -186,30 +186,43 @@ export default function Posttest({
                                                 <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
                                                     Modul {mod.module_number}
                                                 </span>
-                                                <Badge color={mod.is_completed ? 'success' : 'warning'} size="sm">
+                                                <Badge color={mod.is_completed ? 'success' : mod.is_locked ? 'gray' : 'warning'} size="sm">
                                                     {mod.completed_topics}/{mod.total_topics} subbab
                                                 </Badge>
-                                                <Badge
-                                                    color={mod.pretest_score !== null && mod.pretest_score !== undefined ? 'info' : 'gray'}
-                                                    size="sm"
-                                                >
-                                                    {mod.pretest_score !== null && mod.pretest_score !== undefined
-                                                        ? `Pre-Test: ${mod.pretest_score}/100`
-                                                        : 'Pre-Test: Belum'}
-                                                </Badge>
+                                                {mod.is_locked && (
+                                                    <Badge color="warning" size="sm">
+                                                        {mod.lock_reason === 'pretest_required'
+                                                            ? 'Wajib Pre-Test Awal'
+                                                            : `Terkunci (Modul ${mod.required_module_number})`}
+                                                    </Badge>
+                                                )}
                                             </div>
                                             <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{mod.title}</p>
                                         </div>
-                                        <Link
-                                            href={`/modules/${mod.id}`}
-                                            className={buttonVariants({
-                                                variant: mod.is_completed ? 'outline' : 'default',
-                                                size: 'sm',
-                                            })}
-                                        >
-                                            {mod.is_completed ? <CheckIcon /> : <BookOpenIcon />}
-                                            {mod.is_completed ? 'Tuntas' : 'Pelajari'}
-                                        </Link>
+                                        {mod.is_locked ? (
+                                            mod.lock_reason === 'pretest_required' ? (
+                                                <Link href="/pretest" className={buttonVariants({ variant: 'default', size: 'sm' })}>
+                                                    <LockIcon />
+                                                    Pre-Test Awal
+                                                </Link>
+                                            ) : (
+                                                <Button type="button" variant="outline" size="sm" disabled>
+                                                    <LockIcon />
+                                                    Terkunci
+                                                </Button>
+                                            )
+                                        ) : (
+                                            <Link
+                                                href={`/modules/${mod.id}`}
+                                                className={buttonVariants({
+                                                    variant: mod.is_completed ? 'outline' : 'default',
+                                                    size: 'sm',
+                                                })}
+                                            >
+                                                {mod.is_completed ? <CheckIcon /> : <BookOpenIcon />}
+                                                {mod.is_completed ? 'Tuntas' : 'Pelajari'}
+                                            </Link>
+                                        )}
                                     </div>
                                 ))}
                             </div>

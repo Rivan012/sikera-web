@@ -46,30 +46,19 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
         ]);
     }
 
-    public function test_admin_dapat_mengelola_soal_pretest_berdasarkan_modul_secara_terpisah(): void
+    public function test_admin_dapat_mengelola_soal_pretest_umum_secara_terpisah(): void
     {
         $this->actingAs($this->admin)
-            ->get(route('admin.pretest-questions.index', ['module' => 2]))
+            ->get(route('admin.pretest-questions.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/PretestQuestions/Index')
-                ->where('selectedModule', 2)
+                ->has('questions')
+                ->has('totalPretestQuestions')
             );
 
         $this->actingAs($this->admin)
             ->post(route('admin.pretest-questions.store'), [
-                'question_text' => 'Soal tanpa nomor modul',
-                'option_a' => 'A',
-                'option_b' => 'B',
-                'option_c' => 'C',
-                'option_d' => 'D',
-                'correct_answer' => 'A',
-            ])
-            ->assertSessionHasErrors('module_target');
-
-        $this->actingAs($this->admin)
-            ->post(route('admin.pretest-questions.store'), [
-                'module_target' => 2,
                 'question_text' => 'Berapa rentang siklus haid normal menurut FIGO?',
                 'option_a' => '10 sampai 15 hari',
                 'option_b' => '21 sampai 35 hari',
@@ -78,32 +67,32 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
                 'correct_answer' => 'B',
                 'explanation' => 'Rentang fisiologis siklus haid adalah 21 sampai 35 hari.',
             ])
-            ->assertRedirect(route('admin.pretest-questions.index', ['module' => 2]));
+            ->assertRedirect(route('admin.pretest-questions.index'));
 
         $created = TestQuestion::preTest()
-            ->where('module_target', 2)
             ->where('question_text', 'Berapa rentang siklus haid normal menurut FIGO?')
             ->first();
         $this->assertNotNull($created);
         $this->assertSame('pre_test', $created->question_type);
+        $this->assertNull($created->module_target);
 
         $this->actingAs($this->admin)
             ->put(route('admin.pretest-questions.update', $created->id), [
-                'module_target' => 2,
                 'question_text' => 'Berapa rentang siklus menstruasi fisiologis menurut FIGO?',
                 'options' => $this->optionsThrough('G'),
                 'correct_answer' => 'g',
                 'explanation' => 'Penjelasan diperbarui.',
             ])
-            ->assertRedirect(route('admin.pretest-questions.index', ['module' => 2]));
+            ->assertRedirect(route('admin.pretest-questions.index'));
 
         $created->refresh();
+        $this->assertNull($created->module_target);
         $this->assertSame('G', $created->correct_answer);
         $this->assertSame($this->optionsThrough('G'), $created->options);
 
         $this->actingAs($this->admin)
             ->delete(route('admin.pretest-questions.destroy', $created->id))
-            ->assertRedirect(route('admin.pretest-questions.index', ['module' => 2]));
+            ->assertRedirect(route('admin.pretest-questions.index'));
 
         $this->assertModelMissing($created);
     }
@@ -143,12 +132,17 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
         $this->assertSame('F', $postQuestion->correct_answer);
         $this->assertCount(6, $postQuestion->options);
 
-        // Menghapus modul hanya menghapus pre_test modul tersebut dan menjaga soal post_test tetap utuh.
+        // Menghapus modul tetap menjaga bank soal pre_test dan post_test umum tetap utuh.
+        $preQuestion = TestQuestion::preTest()->firstOrFail();
         $mod4 = EducationalModule::where('module_number', 4)->firstOrFail();
         $this->actingAs($this->admin)
             ->delete(route('admin.modules.destroy', $mod4->id))
             ->assertRedirect(route('admin.modules.index'));
 
+        $this->assertDatabaseHas('test_questions', [
+            'id' => $preQuestion->id,
+            'question_type' => TestQuestion::TYPE_PRETEST,
+        ]);
         $this->assertDatabaseHas('test_questions', [
             'id' => $postQuestion->id,
             'question_type' => TestQuestion::TYPE_POSTTEST,
@@ -327,15 +321,15 @@ class EvaluationDelayedPosttestAndAdminQuestionsTest extends TestCase
 
         $preStore = $this->withToken($adminToken)
             ->postJson('/api/v1/admin/pretest-questions', [
-                'module_target' => 1,
-                'question_text' => 'Soal API Pre-Test Modul 1?',
+                'question_text' => 'Soal API Pre-Test Umum?',
                 'option_a' => 'Opsi A',
                 'option_b' => 'Opsi B',
                 'option_c' => 'Opsi C',
                 'option_d' => 'Opsi D',
                 'correct_answer' => 'A',
             ])
-            ->assertCreated();
+            ->assertCreated()
+            ->assertJsonPath('data.question.module_target', null);
         $preId = $preStore->json('data.question.id');
 
         $this->withToken($adminToken)

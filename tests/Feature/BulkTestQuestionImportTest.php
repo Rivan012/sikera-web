@@ -84,35 +84,34 @@ class BulkTestQuestionImportTest extends TestCase
                 ->post(route('admin.pretest-questions.import'), [
                     'excel_file' => $upload,
                     'overwrite' => 'true',
-                    'default_module_target' => 1,
                 ])
-                ->assertRedirect(route('admin.pretest-questions.index', ['module' => 1]))
+                ->assertRedirect(route('admin.pretest-questions.index'))
                 ->assertSessionHas('success');
 
             $this->assertSame(4, TestQuestion::preTest()->count());
+            $this->assertSame(0, TestQuestion::preTest()->whereNotNull('module_target')->count());
 
-            $mcMod1 = TestQuestion::preTest()
-                ->where('module_target', 1)
+            $mcQuestions = TestQuestion::preTest()
                 ->where('answer_format', TestQuestion::FORMAT_MULTIPLE_CHOICE)
-                ->sole();
-            $this->assertSame('B', $mcMod1->correct_answer);
-            $this->assertCount(4, $mcMod1->options);
+                ->get();
+            $this->assertContains('B', $mcQuestions->pluck('correct_answer')->all());
 
-            $likertMod1 = TestQuestion::preTest()
-                ->where('module_target', 1)
+            $likertSix = TestQuestion::preTest()
                 ->where('answer_format', TestQuestion::FORMAT_LIKERT)
-                ->sole();
-            $this->assertNull($likertMod1->correct_answer);
-            $this->assertCount(6, $likertMod1->options);
-            $this->assertSame(0, $likertMod1->options[0]['points']);
-            $this->assertSame(5, $likertMod1->options[5]['points']);
+                ->get()
+                ->first(fn (TestQuestion $q): bool => count($q->options) === 6);
+            $this->assertNotNull($likertSix);
+            $this->assertNull($likertSix->correct_answer);
+            $this->assertSame(0, $likertSix->options[0]['points']);
+            $this->assertSame(5, $likertSix->options[5]['points']);
 
-            $likertMod3 = TestQuestion::preTest()
-                ->where('module_target', 3)
+            $likertFive = TestQuestion::preTest()
                 ->where('answer_format', TestQuestion::FORMAT_LIKERT)
-                ->sole();
-            $this->assertSame(1, $likertMod3->options[0]['points']);
-            $this->assertSame(5, $likertMod3->options[4]['points']);
+                ->get()
+                ->first(fn (TestQuestion $q): bool => count($q->options) === 5);
+            $this->assertNotNull($likertFive);
+            $this->assertSame(1, $likertFive->options[0]['points']);
+            $this->assertSame(5, $likertFive->options[4]['points']);
         } finally {
             @unlink($tempPath);
         }
@@ -160,7 +159,7 @@ class BulkTestQuestionImportTest extends TestCase
         $existing = TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
             'answer_format' => TestQuestion::FORMAT_MULTIPLE_CHOICE,
-            'module_target' => 2,
+            'module_target' => null,
             'question_text' => 'Pertanyaan yang akan diperbarui tanpa ganti ID',
             'options' => [
                 ['label' => 'A', 'text' => 'Lama A'],
@@ -224,19 +223,20 @@ class BulkTestQuestionImportTest extends TestCase
                     'excel_file' => new UploadedFile($xlsxPath, 'custom_pretest.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
                     'overwrite' => 'true',
                 ])
-                ->assertRedirect(route('admin.pretest-questions.index', ['module' => 2]))
+                ->assertRedirect(route('admin.pretest-questions.index'))
                 ->assertSessionHas('success');
 
             $existing->refresh();
+            $this->assertNull($existing->module_target);
             $this->assertSame('G', $existing->correct_answer);
             $this->assertCount(7, $existing->options);
             $this->assertSame('Opsi G Benar', $existing->options[6]['text']);
             $this->assertSame('Penjelasan baru setelah upsert', $existing->explanation);
 
             $likertMod4 = TestQuestion::preTest()
-                ->where('module_target', 4)
                 ->where('question_text', 'Soal Likert format berlabel Modul 4')
                 ->sole();
+            $this->assertNull($likertMod4->module_target);
             $this->assertSame(TestQuestion::FORMAT_LIKERT, $likertMod4->answer_format);
             $this->assertSame(0, $likertMod4->options[0]['points']);
             $this->assertSame(2, $likertMod4->options[1]['points']);
@@ -244,9 +244,9 @@ class BulkTestQuestionImportTest extends TestCase
 
             // Uji overwrite = false melewati soal yang sudah ada dan hanya menambah soal baru
             $skipXlsxPath = $this->createXlsxWorkbook('1. Bank Soal Pre-Test', [
-                ['Nomor Modul Target*', 'Bentuk Soal*', 'Teks Pertanyaan*', 'Pilihan A*', 'Pilihan B*', 'Kunci Jawaban (Khusus PG)'],
-                ['2', 'Pilihan Ganda', 'Pertanyaan yang akan diperbarui tanpa ganti ID', 'Coba Timpa A', 'Coba Timpa B', 'A'],
-                ['2', 'Pilihan Ganda', 'Soal baru tambahan saat skip duplikat', 'Benar', 'Salah', 'A'],
+                ['Bentuk Soal*', 'Teks Pertanyaan*', 'Pilihan A*', 'Pilihan B*', 'Kunci Jawaban (Khusus PG)'],
+                ['Pilihan Ganda', 'Pertanyaan yang akan diperbarui tanpa ganti ID', 'Coba Timpa A', 'Coba Timpa B', 'A'],
+                ['Pilihan Ganda', 'Soal baru tambahan saat skip duplikat', 'Benar', 'Salah', 'A'],
             ]);
 
             try {
@@ -255,14 +255,14 @@ class BulkTestQuestionImportTest extends TestCase
                         'excel_file' => new UploadedFile($skipXlsxPath, 'skip_dup.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
                         'overwrite' => 'false',
                     ])
-                    ->assertRedirect(route('admin.pretest-questions.index', ['module' => 2]))
+                    ->assertRedirect(route('admin.pretest-questions.index'))
                     ->assertSessionHas('success');
 
                 $existing->refresh();
                 $this->assertSame('G', $existing->correct_answer);
                 $this->assertDatabaseHas('test_questions', [
                     'question_type' => TestQuestion::TYPE_PRETEST,
-                    'module_target' => 2,
+                    'module_target' => null,
                     'question_text' => 'Soal baru tambahan saat skip duplikat',
                 ]);
             } finally {
@@ -278,15 +278,6 @@ class BulkTestQuestionImportTest extends TestCase
         $initialCount = TestQuestion::count();
 
         $cases = [
-            'modul tidak terdaftar' => [
-                'route' => 'admin.pretest-questions.import',
-                'headers' => ['Nomor Modul Target*', 'Bentuk Soal*', 'Teks Pertanyaan*', 'Pilihan A*', 'Pilihan B*', 'Kunci Jawaban (Khusus PG)'],
-                'rows' => [
-                    ['1', 'Pilihan Ganda', 'Baris valid yang harus di-rollback', 'Opsi A', 'Opsi B', 'A'],
-                    ['99', 'Pilihan Ganda', 'Baris modul tidak ada', 'Opsi A', 'Opsi B', 'A'],
-                ],
-                'expectedSubstring' => 'Baris 3: Modul 99 belum terdaftar',
-            ],
             'kunci di luar opsi' => [
                 'route' => 'admin.posttest-questions.import',
                 'headers' => ['Bentuk Soal*', 'Teks Pertanyaan*', 'Pilihan A*', 'Pilihan B*', 'Kunci Jawaban (Khusus PG)'],

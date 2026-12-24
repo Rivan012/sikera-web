@@ -131,25 +131,13 @@ class TestQuestionExcelImportService
      */
     private function persistQuestions(array $validatedRows, string $questionType, bool $overwriteExisting): array
     {
-        $modulesAffected = [];
-        if ($questionType === TestQuestion::TYPE_PRETEST) {
-            $modulesAffected = array_values(array_unique(array_map(
-                fn (array $row): int => (int) $row['module_target'],
-                $validatedRows
-            )));
-            sort($modulesAffected);
-        }
-
-        return DB::transaction(function () use ($validatedRows, $questionType, $overwriteExisting, $modulesAffected): array {
+        return DB::transaction(function () use ($validatedRows, $questionType, $overwriteExisting): array {
             $existingQuery = TestQuestion::query()->where('question_type', $questionType);
-            if ($questionType === TestQuestion::TYPE_PRETEST && $modulesAffected !== []) {
-                $existingQuery->whereIn('module_target', $modulesAffected);
-            }
 
             /** @var array<string, TestQuestion> $existingMap */
             $existingMap = [];
             foreach ($existingQuery->get() as $question) {
-                $key = $this->questionLookupKey($question->module_target, $question->question_text);
+                $key = $this->questionLookupKey($questionType, $question->question_text);
                 if (! isset($existingMap[$key])) {
                     $existingMap[$key] = $question;
                 }
@@ -162,12 +150,13 @@ class TestQuestionExcelImportService
             $skipped = 0;
 
             foreach ($validatedRows as $row) {
-                $key = $this->questionLookupKey($row['module_target'], $row['question_text']);
+                $key = $this->questionLookupKey($questionType, $row['question_text']);
 
                 if (isset($existingMap[$key])) {
                     if ($overwriteExisting) {
                         $existingMap[$key]->update([
                             'answer_format' => $row['answer_format'],
+                            'module_target' => null,
                             'options' => $row['options'],
                             'correct_answer' => $row['correct_answer'],
                             'explanation' => $row['explanation'],
@@ -186,7 +175,7 @@ class TestQuestionExcelImportService
                 $newQuestion = TestQuestion::create([
                     'question_type' => $questionType,
                     'answer_format' => $row['answer_format'],
-                    'module_target' => $row['module_target'],
+                    'module_target' => null,
                     'question_text' => $row['question_text'],
                     'options' => $row['options'],
                     'correct_answer' => $row['correct_answer'],
@@ -203,7 +192,7 @@ class TestQuestionExcelImportService
                 'updated' => $updated,
                 'skipped' => $skipped,
                 'total_rows' => count($validatedRows),
-                'modules_affected' => $modulesAffected,
+                'modules_affected' => [],
             ];
         });
     }
@@ -604,13 +593,6 @@ class TestQuestionExcelImportService
         $answerFormat = $formatResult['format'];
 
         $moduleTarget = null;
-        if ($questionType === TestQuestion::TYPE_PRETEST) {
-            $moduleResult = $this->resolvePretestModuleTarget($row, $headerInfo['module_target'], $validModules, $defaultModuleTarget, $rowNumber);
-            if ($moduleResult['error'] !== null) {
-                return ['data' => null, 'error' => $moduleResult['error']];
-            }
-            $moduleTarget = $moduleResult['module_target'];
-        }
 
         $options = [];
         foreach ($headerInfo['option_columns'] as $label => $colIdx) {
@@ -708,58 +690,6 @@ class TestQuestionExcelImportService
             'format' => TestQuestion::FORMAT_MULTIPLE_CHOICE,
             'error' => "Baris {$rowNumber}: Bentuk soal \"{$rawFormat}\" tidak dikenali. Isi dengan \"Pilihan Ganda\" atau \"Skala Likert\".",
         ];
-    }
-
-    /**
-     * @param  array<int, string>  $row
-     * @param  list<int>  $validModules
-     * @return array{module_target: ?int, error: ?string}
-     */
-    private function resolvePretestModuleTarget(
-        array $row,
-        ?int $moduleColIdx,
-        array $validModules,
-        ?int $defaultModuleTarget,
-        int $rowNumber,
-    ): array {
-        if ($validModules === []) {
-            return [
-                'module_target' => null,
-                'error' => "Baris {$rowNumber}: Belum ada modul edukasi yang terdaftar di Kelola Modul.",
-            ];
-        }
-
-        $rawModule = $moduleColIdx !== null ? trim($row[$moduleColIdx] ?? '') : '';
-
-        if ($rawModule === '') {
-            if ($defaultModuleTarget !== null && in_array($defaultModuleTarget, $validModules, true)) {
-                return ['module_target' => $defaultModuleTarget, 'error' => null];
-            }
-
-            return [
-                'module_target' => null,
-                'error' => "Baris {$rowNumber}: Kolom Nomor Modul Target wajib diisi untuk soal Pre-Test.",
-            ];
-        }
-
-        if (preg_match('/\A\d+(?:\.0+)?\z/', $rawModule) !== 1) {
-            return [
-                'module_target' => null,
-                'error' => "Baris {$rowNumber}: Nomor Modul Target \"{$rawModule}\" harus berupa angka bulat.",
-            ];
-        }
-
-        $moduleNumber = (int) $rawModule;
-        if (! in_array($moduleNumber, $validModules, true)) {
-            $availableList = implode(', ', $validModules);
-
-            return [
-                'module_target' => null,
-                'error' => "Baris {$rowNumber}: Modul {$moduleNumber} belum terdaftar di Kelola Modul. Nomor modul yang tersedia: {$availableList}.",
-            ];
-        }
-
-        return ['module_target' => $moduleNumber, 'error' => null];
     }
 
     /**
@@ -897,11 +827,9 @@ class TestQuestionExcelImportService
         return strtoupper($collapsed);
     }
 
-    private function questionLookupKey(?int $moduleTarget, string $questionText): string
+    private function questionLookupKey(string $questionType, string $questionText): string
     {
-        $prefix = $moduleTarget !== null ? (string) $moduleTarget : 'post';
-
-        return $prefix.'::'.mb_strtolower(trim($questionText));
+        return $questionType.'::'.mb_strtolower(trim($questionText));
     }
 
     private function loadXmlSafely(string $rawXml): ?SimpleXMLElement

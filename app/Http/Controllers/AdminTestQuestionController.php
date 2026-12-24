@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ImportTestQuestionsRequest;
 use App\Http\Requests\StorePosttestQuestionRequest;
 use App\Http\Requests\StorePretestQuestionRequest;
-use App\Models\EducationalModule;
 use App\Models\TestQuestion;
 use App\Services\TestQuestionExcelImportService;
 use Illuminate\Http\RedirectResponse;
@@ -30,18 +29,9 @@ class AdminTestQuestionController extends Controller
     {
         $this->authorizeAdmin();
 
-        $modules = EducationalModule::orderBy('module_number')->get();
-        $countsByModule = TestQuestion::preTest()
-            ->selectRaw('module_target, COUNT(*) as aggregate')
-            ->groupBy('module_target')
-            ->pluck('aggregate', 'module_target');
-
-        $defaultModule = $modules->first()?->module_number ?? 1;
-        $selectedModule = (int) $request->query('module', $defaultModule);
         $searchQuery = trim((string) $request->query('q', ''));
 
         $questions = TestQuestion::preTest()
-            ->where('module_target', $selectedModule)
             ->when($searchQuery !== '', function ($query) use ($searchQuery): void {
                 $query->where('question_text', 'like', "%{$searchQuery}%");
             })
@@ -50,26 +40,16 @@ class AdminTestQuestionController extends Controller
             ->map(fn (TestQuestion $q): array => [
                 'id' => $q->id,
                 'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
-                'module_target' => $q->module_target,
                 'question_text' => $q->question_text,
                 'options' => $q->options,
                 'correct_answer' => $q->correct_answer !== null ? strtoupper($q->correct_answer) : null,
                 'explanation' => $q->explanation,
             ]);
 
-        $moduleItems = $modules->map(fn (EducationalModule $m): array => [
-            'id' => $m->id,
-            'module_number' => $m->module_number,
-            'title' => $m->title,
-            'questions_count' => (int) ($countsByModule[$m->module_number] ?? 0),
-        ]);
-
         return Inertia::render('Admin/PretestQuestions/Index', [
-            'modules' => $moduleItems,
-            'selectedModule' => $selectedModule,
             'searchQuery' => $searchQuery,
             'questions' => $questions,
-            'totalPretestQuestions' => (int) $countsByModule->sum(),
+            'totalPretestQuestions' => TestQuestion::preTest()->count(),
         ]);
     }
 
@@ -80,7 +60,7 @@ class AdminTestQuestionController extends Controller
         TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
             'answer_format' => $validated['answer_format'],
-            'module_target' => (int) $validated['module_target'],
+            'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
             'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
@@ -88,8 +68,8 @@ class AdminTestQuestionController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.pretest-questions.index', ['module' => $validated['module_target']])
-            ->with('success', 'Butir soal Pre-Test Modul '.$validated['module_target'].' berhasil ditambahkan.');
+            ->route('admin.pretest-questions.index')
+            ->with('success', 'Butir soal Pre-Test umum berhasil ditambahkan.');
     }
 
     public function updatePretest(StorePretestQuestionRequest $request, int $id): RedirectResponse
@@ -99,7 +79,7 @@ class AdminTestQuestionController extends Controller
 
         $question->update([
             'answer_format' => $validated['answer_format'],
-            'module_target' => (int) $validated['module_target'],
+            'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
             'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
@@ -107,8 +87,8 @@ class AdminTestQuestionController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.pretest-questions.index', ['module' => $validated['module_target']])
-            ->with('success', 'Butir soal Pre-Test Modul '.$validated['module_target'].' berhasil diperbarui.');
+            ->route('admin.pretest-questions.index')
+            ->with('success', 'Butir soal Pre-Test umum berhasil diperbarui.');
     }
 
     public function destroyPretest(int $id): RedirectResponse
@@ -116,12 +96,11 @@ class AdminTestQuestionController extends Controller
         $this->authorizeAdmin();
 
         $question = TestQuestion::preTest()->findOrFail($id);
-        $moduleTarget = $question->module_target;
         $question->delete();
 
         return redirect()
-            ->route('admin.pretest-questions.index', ['module' => $moduleTarget])
-            ->with('success', 'Butir soal Pre-Test berhasil dihapus.');
+            ->route('admin.pretest-questions.index')
+            ->with('success', 'Butir soal Pre-Test umum berhasil dihapus.');
     }
 
     public function indexPosttest(Request $request): Response
@@ -220,16 +199,11 @@ class AdminTestQuestionController extends Controller
         ImportTestQuestionsRequest $request,
         TestQuestionExcelImportService $importService,
     ): RedirectResponse {
-        $defaultModule = $request->filled('default_module_target')
-            ? (int) $request->input('default_module_target')
-            : null;
-
         try {
             $result = $importService->import(
                 filePath: $request->file('excel_file')->getRealPath(),
                 questionType: TestQuestion::TYPE_PRETEST,
                 overwriteExisting: $request->shouldOverwrite(),
-                defaultModuleTarget: $defaultModule,
             );
         } catch (ValidationException $e) {
             throw $e;
@@ -239,12 +213,8 @@ class AdminTestQuestionController extends Controller
             ]);
         }
 
-        $redirectModule = $defaultModule !== null && in_array($defaultModule, $result['modules_affected'], true)
-            ? $defaultModule
-            : ($result['modules_affected'][0] ?? $defaultModule ?? 1);
-
         return redirect()
-            ->route('admin.pretest-questions.index', ['module' => $redirectModule])
+            ->route('admin.pretest-questions.index')
             ->with('success', $this->buildImportSummaryMessage('Pre-Test', $result));
     }
 
@@ -308,12 +278,6 @@ class AdminTestQuestionController extends Controller
         }
 
         $detail = $parts !== [] ? implode(', ', $parts) : 'tidak ada perubahan data';
-
-        if ($label === 'Pre-Test' && $result['modules_affected'] !== []) {
-            $moduleCount = count($result['modules_affected']);
-
-            return "Unggah soal {$label} selesai: {$detail} pada {$moduleCount} modul.";
-        }
 
         return "Unggah soal {$label} selesai: {$detail}.";
     }

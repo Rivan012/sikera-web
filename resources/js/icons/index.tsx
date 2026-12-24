@@ -291,3 +291,40 @@ export function GraduationCapIcon({ className = 'size-5', ...props }: IconProps)
         </svg>
     );
 }
+
+export function ArrowUpIcon({ className = 'size-4', ...props }: IconProps) {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true" {...props}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 19V5m0 0l-6 6m6-6l6 6" />
+        </svg>
+    );
+}
+
+export function ArrowDownIcon({ className = 'size-4', ...props }: IconProps) {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true" {...props}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m0 0l6-6m-6 6l-6-6" />
+        </svg>
+    );
+}
+
+export function GripVerticalIcon({ className = 'size-4', ...props }: IconProps) {
+    return (
+        <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true" {...props}>
+            <circle cx="9" cy="6" r="1.5" />
+            <circle cx="15" cy="6" r="1.5" />
+            <circle cx="9" cy="12" r="1.5" />
+            <circle cx="15" cy="12" r="1.5" />
+            <circle cx="9" cy="18" r="1.5" />
+            <circle cx="15" cy="18" r="1.5" />
+        </svg>
+    );
+}
+
+export function ListOrderedIcon({ className = 'size-4', ...props }: IconProps) {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true" {...props}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M10 6h10M10 12h10M10 18h10M4 6h1v4M4 10h2M4 15.5c0-.8.7-1.5 1.5-1.5s1.5.7 1.5 1.5c0 1.2-3 2.5-3 2.5h3" />
+        </svg>
+    );
+}

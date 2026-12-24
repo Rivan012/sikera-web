@@ -271,11 +271,11 @@ class ModulePdfFlipbookTest extends TestCase
         // Sebelum Pre-Test: halaman baca dan PDF stream ditolak / dialihkan ke Pre-Test.
         $this->actingAs($this->mahasiswa)
             ->get(route('modules.topic', [$module->id, $topic->id]))
-            ->assertRedirect(route('modules.pretest.show', $module->id));
+            ->assertRedirect(route('pretest.show'));
 
         $this->actingAs($this->mahasiswa)
             ->get(route('modules.topic.pdf', [$module->id, $topic->id]))
-            ->assertRedirect(route('modules.pretest.show', $module->id));
+            ->assertRedirect(route('pretest.show'));
 
         $this->actingAs($this->mahasiswa)
             ->getJson(route('modules.topic.pdf', [$module->id, $topic->id]))

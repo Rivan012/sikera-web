@@ -59,7 +59,7 @@ class AdminDashboardController extends Controller
 
             $scoresByModule[] = [
                 'modul' => 'Modul '.$mod->module_number,
-                'pre' => round((float) ($preAvg ?? 0), 1),
+                'pre' => round((float) ($preAvg ?? $avgPreScore), 1),
                 'post' => $avgPostScore,
             ];
         }

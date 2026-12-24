@@ -4,10 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreModuleTopicQuizAttemptRequest;
 use App\Models\EducationalModule;
-use App\Models\EvaluationResponse;
 use App\Models\ModuleProgress;
 use App\Models\ModuleTopic;
-use App\Models\User;
 use App\Services\EvaluationEligibilityService;
 use App\Services\ModuleTopicPdfService;
 use App\Services\ModuleTopicQuizService;
@@ -20,19 +18,26 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EducationalModuleController extends Controller
 {
-    private function hasCompletedPretest(User $user, EducationalModule $module): bool
+    /**
+     * @param  array{is_locked: bool, lock_reason: string|null, required_module_id: int|null, required_module_number: int|null}  $access
+     */
+    private function redirectIfLocked(EducationalModule $module, array $access): ?RedirectResponse
     {
-        if ($user->isAdmin()) {
-            return true;
+        if (! $access['is_locked']) {
+            return null;
         }
 
-        return EvaluationResponse::where('user_id', $user->id)
-            ->where('type', 'pre_test')
-            ->where(function ($q) use ($module): void {
-                $q->where('module_number', $module->module_number)
-                    ->orWhereNull('module_number');
-            })
-            ->exists();
+        if ($access['lock_reason'] === 'pretest_required') {
+            return redirect()->route('pretest.show')
+                ->with('warning', 'Materi terkunci. Selesaikan Pre-Test awal terlebih dahulu untuk membuka Modul 1.');
+        }
+
+        $targetRoute = $access['required_module_id']
+            ? route('modules.show', $access['required_module_id'])
+            : route('modules.index');
+
+        return redirect($targetRoute)
+            ->with('warning', 'Modul '.$module->module_number.' masih terkunci. Selesaikan seluruh subbab pada Modul '.$access['required_module_number'].' terlebih dahulu.');
     }
 
     public function index(EvaluationEligibilityService $eligibility): Response
@@ -44,29 +49,27 @@ class EducationalModuleController extends Controller
             ->get();
 
         $allTopicIds = $modules->flatMap(fn (EducationalModule $m) => $m->topics->pluck('id'));
-        $completedTopicIds = ModuleProgress::where('user_id', $user->id)
-            ->whereIn('module_topic_id', $allTopicIds)
-            ->where('is_completed', true)
-            ->pluck('module_topic_id')
-            ->flip();
+        $completedTopicIds = $allTopicIds->isEmpty()
+            ? collect()
+            : ModuleProgress::where('user_id', $user->id)
+                ->whereIn('module_topic_id', $allTopicIds)
+                ->where('is_completed', true)
+                ->pluck('module_topic_id')
+                ->flip();
 
-        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $preStatus = $eligibility->getPretestStatus($user);
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
+        $accessMap = $eligibility->getModuleAccessMap($user, $modules, $completedTopicIds);
 
         $moduleItems = [];
         foreach ($modules as $module) {
-            $completedCount = $module->topics->filter(
-                fn (ModuleTopic $topic): bool => $completedTopicIds->has($topic->id)
-            )->count();
-
+            $access = $accessMap[$module->id];
+            $completedCount = $access['completed_topics'];
             $pdfCount = $module->topics->filter(
                 fn (ModuleTopic $topic): bool => $topic->hasPdf()
             )->count();
 
-            $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
-            $hasPretest = $user->isAdmin() || $pretestScore !== null;
             $percentage = $module->topics_count > 0 ? (int) round(($completedCount / $module->topics_count) * 100) : 0;
-            $allTopicsDone = ($completedCount >= $module->topics_count) && $module->topics_count > 0;
 
             $moduleItems[] = [
                 'id' => $module->id,
@@ -80,16 +83,20 @@ class EducationalModuleController extends Controller
                 'total' => $module->topics_count,
                 'pdf_count' => $pdfCount,
                 'percentage' => $percentage,
-                'has_pretest' => $hasPretest,
-                'pretest_score' => $pretestScore,
-                'all_topics_done' => $allTopicsDone,
+                'has_pretest' => $preStatus['has_completed_pretest'],
+                'is_locked' => $access['is_locked'],
+                'lock_reason' => $access['lock_reason'],
+                'required_module_id' => $access['required_module_id'],
+                'required_module_number' => $access['required_module_number'],
+                'required_module_title' => $access['required_module_title'],
+                'all_topics_done' => $access['is_completed'],
             ];
         }
 
         return Inertia::render('Modules/Index', [
             'modules' => $moduleItems,
-            'avgPreScore' => $preSummary['avg_score'],
-            'completedPretestCount' => $preSummary['completed_count'],
+            'pretestStatus' => $preStatus,
+            'avgPreScore' => $preStatus['score'],
             'posttestGate' => $posttestGate,
         ]);
     }
@@ -98,10 +105,10 @@ class EducationalModuleController extends Controller
     {
         $user = Auth::user();
         $module = EducationalModule::with(['topics' => fn ($q) => $q->orderBy('order_index')])->findOrFail($id);
+        $access = $eligibility->getModuleAccess($user, $module);
 
-        if ($user->isMahasiswa() && ! $this->hasCompletedPretest($user, $module)) {
-            return redirect()->route('modules.pretest.show', $module->id)
-                ->with('warning', 'Materi Modul '.$module->module_number.' terkunci. Kerjakan Pre-Test Modul '.$module->module_number.' terlebih dahulu.');
+        if ($user->isMahasiswa() && ($redirect = $this->redirectIfLocked($module, $access))) {
+            return $redirect;
         }
 
         $completedTopicIds = ModuleProgress::where('user_id', $user->id)
@@ -116,6 +123,7 @@ class EducationalModuleController extends Controller
             'id' => $topic->id,
             'topic_code' => $topic->topic_code,
             'title' => $topic->title,
+            'order_index' => $topic->order_index,
             'has_pdf' => $topic->hasPdf(),
             'pdf_size_label' => $topic->formattedPdfSize(),
             'has_video' => filled($topic->youtube_video_id),
@@ -123,10 +131,8 @@ class EducationalModuleController extends Controller
             'is_completed' => in_array($topic->id, $completedTopicIds, true),
         ]);
 
-        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $preStatus = $eligibility->getPretestStatus($user);
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
-        $modulePreEntry = $preSummary['by_module'][$module->module_number] ?? null;
-        $modulePreScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
 
         return Inertia::render('Modules/Show', [
             'module' => [
@@ -142,17 +148,19 @@ class EducationalModuleController extends Controller
             ],
             'topics' => $topics,
             'allTopicsDone' => $allTopicsDone,
+            'nextModule' => $access['next_module_id'] ? [
+                'id' => $access['next_module_id'],
+                'module_number' => $access['next_module_number'],
+                'title' => $access['next_module_title'],
+            ] : null,
             'posttestGate' => $posttestGate,
             'evaluationSummary' => [
-                'module_pretest_score' => $modulePreScore,
-                'module_pretest_submitted_at' => $modulePreEntry['submitted_at'] ?? null,
-                'avg_pretest_score' => $preSummary['avg_score'],
-                'completed_pretest_count' => $preSummary['completed_count'],
+                'pretest_score' => $preStatus['score'],
+                'pretest_submitted_at' => $preStatus['submitted_at_label'],
                 'posttest_score' => $posttestGate['latest_posttest']['total_score'] ?? null,
                 'n_gain_score' => $posttestGate['latest_posttest']['n_gain_score'] ?? null,
                 'effectiveness_category' => $posttestGate['latest_posttest']['effectiveness_category'] ?? null,
             ],
-            'justSubmittedPretest' => session()->get('pretest_result'),
         ]);
     }
 
@@ -165,10 +173,10 @@ class EducationalModuleController extends Controller
         $user = Auth::user();
         $module = EducationalModule::findOrFail($moduleId);
         $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
+        $access = $eligibility->getModuleAccess($user, $module);
 
-        if ($user->isMahasiswa() && ! $this->hasCompletedPretest($user, $module)) {
-            return redirect()->route('modules.pretest.show', $module->id)
-                ->with('warning', 'Selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu untuk membaca subbab.');
+        if ($user->isMahasiswa() && ($redirect = $this->redirectIfLocked($module, $access))) {
+            return $redirect;
         }
 
         $progress = ModuleProgress::firstOrCreate(
@@ -182,6 +190,7 @@ class EducationalModuleController extends Controller
         }
 
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
+        $updatedAccess = $eligibility->getModuleAccess($user, $module);
 
         $allTopics = ModuleTopic::where('educational_module_id', $moduleId)->orderBy('order_index')->get();
         $currentIndex = $allTopics->search(fn (ModuleTopic $t): bool => $t->id === $topic->id);
@@ -229,6 +238,11 @@ class EducationalModuleController extends Controller
                 'topic_code' => $nextTopic->topic_code,
                 'title' => $nextTopic->title,
             ] : null,
+            'nextModule' => ($updatedAccess['is_completed'] && $updatedAccess['next_module_id']) ? [
+                'id' => $updatedAccess['next_module_id'],
+                'module_number' => $updatedAccess['next_module_number'],
+                'title' => $updatedAccess['next_module_title'],
+            ] : null,
             'hasPdfFile' => $hasPdfFile,
             'pdfUrl' => $pdfUrl,
             'quiz' => $quiz ? [
@@ -255,14 +269,15 @@ class EducationalModuleController extends Controller
         int $topicId,
         ModuleTopicPdfService $pdfService,
         ModuleTopicQuizService $quizService,
+        EvaluationEligibilityService $eligibility,
     ): RedirectResponse {
         $user = $request->user();
         $module = EducationalModule::findOrFail($moduleId);
         $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
+        $access = $eligibility->getModuleAccess($user, $module);
 
-        if ($user->isMahasiswa() && ! $this->hasCompletedPretest($user, $module)) {
-            return redirect()->route('modules.pretest.show', $module->id)
-                ->with('warning', 'Selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu untuk mengerjakan kuis.');
+        if ($user->isMahasiswa() && ($redirect = $this->redirectIfLocked($module, $access))) {
+            return $redirect;
         }
 
         abort_unless($pdfService->exists($topic->pdf_path), 404, 'Kuis hanya tersedia untuk materi PDF.');
@@ -283,19 +298,24 @@ class EducationalModuleController extends Controller
         Request $request,
         int $moduleId,
         int $topicId,
-        ModuleTopicPdfService $pdfService
+        ModuleTopicPdfService $pdfService,
+        EvaluationEligibilityService $eligibility,
     ): BinaryFileResponse|RedirectResponse {
         $user = Auth::user();
         $module = EducationalModule::findOrFail($moduleId);
         $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
+        $access = $eligibility->getModuleAccess($user, $module);
 
-        if ($user->isMahasiswa() && ! $this->hasCompletedPretest($user, $module)) {
+        if ($user->isMahasiswa() && $access['is_locked']) {
+            $message = $access['lock_reason'] === 'pretest_required'
+                ? 'Selesaikan Pre-Test awal terlebih dahulu untuk membuka berkas PDF materi.'
+                : 'Modul '.$module->module_number.' masih terkunci. Selesaikan seluruh subbab pada Modul '.$access['required_module_number'].' terlebih dahulu.';
+
             if ($request->expectsJson() || $request->ajax()) {
-                abort(403, 'Selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu.');
+                abort(403, $message);
             }
 
-            return redirect()->route('modules.pretest.show', $module->id)
-                ->with('warning', 'Selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu untuk membuka berkas PDF materi.');
+            return $this->redirectIfLocked($module, $access);
         }
 
         return $pdfService->streamResponse($topic);

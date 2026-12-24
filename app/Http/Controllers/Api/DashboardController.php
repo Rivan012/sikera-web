@@ -8,7 +8,6 @@ use App\Models\CaseStudy;
 use App\Models\EducationalModule;
 use App\Models\ForumThread;
 use App\Models\KesproFeed;
-use App\Models\ModuleProgress;
 use App\Models\PeriodLog;
 use App\Services\EvaluationEligibilityService;
 use Illuminate\Http\Request;
@@ -23,42 +22,41 @@ class DashboardController extends Controller
         $user = $request->user();
         $isFemale = ($user->gender === 'P');
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
-        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $preStatus = $eligibility->getPretestStatus($user);
 
         // 1. Modul Pembelajaran & Progress
-        $modules = EducationalModule::with('topics:id,educational_module_id')
+        $moduleModels = EducationalModule::with('topics:id,educational_module_id')
             ->withCount('topics')
             ->orderBy('module_number')
-            ->get()
-            ->map(function ($mod) use ($user, $posttestGate, $eligibility, $preSummary) {
-                $topicIds = $mod->topics->pluck('id');
-                $completedCount = $topicIds->isEmpty()
-                    ? 0
-                    : ModuleProgress::where('user_id', $user->id)
-                        ->whereIn('module_topic_id', $topicIds)
-                        ->where('is_completed', true)
-                        ->count();
+            ->get();
 
-                $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $mod->module_number);
-                $hasPretest = $user->isAdmin() || $pretestScore !== null;
+        $accessMap = $eligibility->getModuleAccessMap($user, $moduleModels);
 
-                return [
-                    'id' => $mod->id,
-                    'module_number' => $mod->module_number,
-                    'title' => $mod->title,
-                    'subtitle' => $mod->subtitle,
-                    'banner_image' => url("/api/v1/modules/{$mod->id}/banner"),
-                    'estimated_time' => $mod->estimated_time,
-                    'total_topics' => $mod->topics_count,
-                    'completed_topics' => $completedCount,
-                    'progress_percentage' => $mod->topics_count > 0 ? round(($completedCount / $mod->topics_count) * 100) : 0,
-                    'has_pretest' => $hasPretest,
-                    'pretest_score' => $pretestScore,
-                    'has_posttest' => $posttestGate['has_completed_posttest'],
-                    'posttest_score' => $posttestGate['latest_posttest']['total_score'] ?? null,
-                    'n_gain' => $posttestGate['latest_posttest']['n_gain_score'] ?? null,
-                ];
-            });
+        $modules = $moduleModels->map(function ($mod) use ($posttestGate, $preStatus, $accessMap) {
+            $access = $accessMap[$mod->id];
+            $completedCount = $access['completed_topics'];
+
+            return [
+                'id' => $mod->id,
+                'module_number' => $mod->module_number,
+                'title' => $mod->title,
+                'subtitle' => $mod->subtitle,
+                'banner_image' => url("/api/v1/modules/{$mod->id}/banner"),
+                'estimated_time' => $mod->estimated_time,
+                'total_topics' => $mod->topics_count,
+                'completed_topics' => $completedCount,
+                'progress_percentage' => $mod->topics_count > 0 ? round(($completedCount / $mod->topics_count) * 100) : 0,
+                'is_locked' => $access['is_locked'],
+                'lock_reason' => $access['lock_reason'],
+                'required_module_id' => $access['required_module_id'],
+                'required_module_number' => $access['required_module_number'],
+                'has_pretest' => $preStatus['has_completed_pretest'],
+                'pretest_score' => $preStatus['score'],
+                'has_posttest' => $posttestGate['has_completed_posttest'],
+                'posttest_score' => $posttestGate['latest_posttest']['total_score'] ?? null,
+                'n_gain' => $posttestGate['latest_posttest']['n_gain_score'] ?? null,
+            ];
+        });
 
         // 2. Poster Kaspro Pilihan
         $posters = KesproFeed::latest()->take(3)->get()->map(function ($p) {
@@ -116,6 +114,7 @@ class DashboardController extends Controller
                     'streak_days' => $user->streak_days,
                 ],
                 'modules' => $modules,
+                'pretest_status' => $preStatus,
                 'posttest_gate' => $posttestGate,
                 'posters' => $posters,
                 'selfcare' => [

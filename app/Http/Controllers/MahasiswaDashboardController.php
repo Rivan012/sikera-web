@@ -22,17 +22,19 @@ class MahasiswaDashboardController extends Controller
             ->get();
 
         $allTopicIds = $modules->flatMap(fn (EducationalModule $m) => $m->topics->pluck('id'));
-        $completedTopicIds = ModuleProgress::where('user_id', $user->id)
-            ->whereIn('module_topic_id', $allTopicIds)
-            ->where('is_completed', true)
-            ->pluck('module_topic_id')
-            ->flip();
+        $completedTopicIds = $allTopicIds->isEmpty()
+            ? collect()
+            : ModuleProgress::where('user_id', $user->id)
+                ->whereIn('module_topic_id', $allTopicIds)
+                ->where('is_completed', true)
+                ->pluck('module_topic_id')
+                ->flip();
 
-        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $preStatus = $eligibility->getPretestStatus($user);
+        $accessMap = $eligibility->getModuleAccessMap($user, $modules, $completedTopicIds);
 
-        $moduleItems = $modules->map(function (EducationalModule $m) use ($completedTopicIds, $eligibility, $preSummary): array {
-            $doneCount = $m->topics->filter(fn ($t): bool => $completedTopicIds->has($t->id))->count();
-            $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $m->module_number);
+        $moduleItems = $modules->map(function (EducationalModule $m) use ($preStatus, $accessMap): array {
+            $access = $accessMap[$m->id];
 
             return [
                 'id' => $m->id,
@@ -40,9 +42,12 @@ class MahasiswaDashboardController extends Controller
                 'title' => $m->title,
                 'estimated_time' => $m->estimated_time,
                 'topics_count' => $m->topics_count,
-                'completed_topics' => $doneCount,
-                'has_pretest' => $pretestScore !== null,
-                'pretest_score' => $pretestScore,
+                'completed_topics' => $access['completed_topics'],
+                'has_pretest' => $preStatus['has_completed_pretest'],
+                'is_locked' => $access['is_locked'],
+                'lock_reason' => $access['lock_reason'],
+                'required_module_id' => $access['required_module_id'],
+                'required_module_number' => $access['required_module_number'],
             ];
         });
 
@@ -50,7 +55,7 @@ class MahasiswaDashboardController extends Controller
         $latestBmi = BmiLog::where('user_id', $user->id)->latest()->first();
 
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
-        $avgPreScore = $preSummary['avg_score'] ?? 0.0;
+        $avgPreScore = $preStatus['score'] ?? 0.0;
 
         return Inertia::render('Mahasiswa/Dashboard', [
             'modules' => $moduleItems,
@@ -66,7 +71,8 @@ class MahasiswaDashboardController extends Controller
                 'advice' => $latestBmi->advice,
             ] : null,
             'avgPreScore' => $avgPreScore,
-            'hasAnyPretest' => $preSummary['completed_count'] > 0,
+            'hasAnyPretest' => $preStatus['has_submitted_pretest'],
+            'pretestStatus' => $preStatus,
             'posttestGate' => $posttestGate,
         ]);
     }

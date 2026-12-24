@@ -5,90 +5,65 @@ namespace App\Http\Controllers;
 use App\Models\EducationalModule;
 use App\Models\EvaluationResponse;
 use App\Models\TestQuestion;
+use App\Models\User;
 use App\Services\EvaluationEligibilityService;
 use App\Services\GoogleSheetsSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class EvaluationController extends Controller
 {
-    public function showPretest(): RedirectResponse
-    {
-        return redirect()->route('modules.index')
-            ->with('info', 'Pre-Test dikerjakan pada masing-masing modul sebelum membuka materi modul tersebut.');
-    }
-
-    public function submitPretest(): RedirectResponse
-    {
-        return redirect()->route('modules.index');
-    }
-
-    public function showModulePretest(int $moduleId): Response|RedirectResponse
+    public function showPretest(EvaluationEligibilityService $eligibility): Response
     {
         $user = Auth::user();
-        $module = EducationalModule::findOrFail($moduleId);
+        $pretestStatus = $eligibility->getPretestStatus($user);
+        $firstModule = EducationalModule::orderBy('module_number')->first(['id', 'module_number', 'title']);
 
-        if ($user->isMahasiswa()) {
-            $existingPretest = EvaluationResponse::where('user_id', $user->id)
-                ->where('type', 'pre_test')
-                ->where('module_number', $module->module_number)
-                ->first();
-
-            if ($existingPretest) {
-                return redirect()->route('modules.show', $module->id)
-                    ->with('info', 'Anda telah menyelesaikan Pre-Test Modul '.$module->module_number.'. Silakan pelajari materi.');
-            }
+        $questions = [];
+        if ($pretestStatus['is_pretest_unlocked']) {
+            $questions = TestQuestion::preTest()
+                ->orderBy('id')
+                ->get()
+                ->map(fn (TestQuestion $q): array => [
+                    'id' => $q->id,
+                    'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
+                    'question_text' => $q->question_text,
+                    'options' => $q->publicOptions(),
+                ])
+                ->all();
         }
 
-        $questions = TestQuestion::preTest()
-            ->where('module_target', $module->module_number)
-            ->orderBy('id')
-            ->get();
-
-        if ($questions->isEmpty()) {
-            $questions = TestQuestion::preTest()->orderBy('id')->get();
-        }
-
-        return Inertia::render('Evaluation/ModulePretest', [
-            'module' => [
-                'id' => $module->id,
-                'module_number' => $module->module_number,
-                'title' => $module->title,
-                'subtitle' => $module->subtitle,
-                'estimated_time' => $module->estimated_time,
-            ],
-            'questions' => $questions->map(fn (TestQuestion $q): array => [
-                'id' => $q->id,
-                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
-                'question_text' => $q->question_text,
-                'options' => $q->publicOptions(),
-            ]),
+        return Inertia::render('Evaluation/Pretest', [
+            'pretestStatus' => $pretestStatus,
+            'questions' => $questions,
+            'firstModule' => $firstModule ? [
+                'id' => $firstModule->id,
+                'module_number' => $firstModule->module_number,
+                'title' => $firstModule->title,
+            ] : null,
+            'justSubmittedPretest' => session()->get('pretest_result'),
         ]);
     }
 
-    public function submitModulePretest(Request $request, int $moduleId): RedirectResponse
+    public function submitPretest(Request $request, EvaluationEligibilityService $eligibility): RedirectResponse
     {
         $user = Auth::user();
-        $module = EducationalModule::findOrFail($moduleId);
 
-        $questions = TestQuestion::preTest()
-            ->where('module_target', $module->module_number)
-            ->orderBy('id')
-            ->get();
-
-        if ($questions->isEmpty()) {
-            $questions = TestQuestion::preTest()->orderBy('id')->get();
+        if ($user->isMahasiswa() && $eligibility->getPretestStatus($user)['has_submitted_pretest']) {
+            abort(403, 'Pre-Test hanya dapat dikerjakan satu kali.');
         }
 
+        $questions = TestQuestion::preTest()->orderBy('id')->get();
         $submittedAnswers = $this->extractAnswers($request, $questions);
 
         if (count($submittedAnswers) < $questions->count()) {
             return back()->withErrors([
-                'answers' => 'Mohon jawab seluruh pertanyaan Pre-Test Modul '.$module->module_number.' sebelum melanjutkan.',
+                'answers' => 'Mohon jawab seluruh pertanyaan Pre-Test sebelum melanjutkan.',
             ]);
         }
 
@@ -110,29 +85,54 @@ class EvaluationController extends Controller
             ? (int) round(($totalRatio / $questions->count()) * 100)
             : 0;
 
-        $pretest = EvaluationResponse::create([
-            'user_id' => $user->id,
-            'type' => 'pre_test',
-            'module_number' => $module->module_number,
-            'raw_answers' => $rawAnswers,
-            'scores_per_module' => ['Modul '.$module->module_number => $totalScore],
-            'total_score' => $totalScore,
-            'submitted_at' => now(),
-        ]);
+        $pretest = DB::transaction(function () use ($user, $rawAnswers, $totalScore): EvaluationResponse {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-        $user->increment('points', 25);
-        $user->update(['pretest_completed' => true]);
+            if ($lockedUser->isMahasiswa() && (
+                (bool) $lockedUser->pretest_completed
+                || EvaluationResponse::where('user_id', $lockedUser->id)->where('type', 'pre_test')->exists()
+            )) {
+                abort(403, 'Pre-Test hanya dapat dikerjakan satu kali.');
+            }
 
-        GoogleSheetsSyncService::syncPretestSubmission($user, $pretest);
+            $created = EvaluationResponse::create([
+                'user_id' => $lockedUser->id,
+                'type' => 'pre_test',
+                'module_number' => null,
+                'raw_answers' => $rawAnswers,
+                'scores_per_module' => null,
+                'total_score' => $totalScore,
+                'submitted_at' => now(),
+            ]);
 
-        return redirect()->route('modules.show', $module->id)
-            ->with('success', 'Pre-Test Modul '.$module->module_number.' selesai (Skor: '.$totalScore.'/100). Materi modul kini terbuka.')
+            $lockedUser->update([
+                'pretest_completed' => true,
+                'points' => (int) $lockedUser->points + 25,
+            ]);
+
+            return $created;
+        });
+
+        GoogleSheetsSyncService::syncPretestSubmission($user->fresh(), $pretest);
+
+        return redirect()->route('pretest.show')
+            ->with('success', 'Pre-Test selesai (Skor: '.$totalScore.'/100). Modul 1 kini terbuka untuk Anda pelajari.')
             ->with('pretest_result', [
-                'module_number' => $module->module_number,
                 'score' => $totalScore,
                 'correct_count' => $correctCount,
                 'total_questions' => $questions->count(),
             ]);
+    }
+
+    public function showModulePretest(): RedirectResponse
+    {
+        return redirect()->route('pretest.show')
+            ->with('info', 'Pre-Test kini dikerjakan satu kali di awal sebelum membuka Modul 1.');
+    }
+
+    public function submitModulePretest(): RedirectResponse
+    {
+        return redirect()->route('pretest.show');
     }
 
     public function showModulePosttest(): RedirectResponse
@@ -150,8 +150,8 @@ class EvaluationController extends Controller
     {
         $user = Auth::user();
         $gate = $eligibility->syncAllModulesCompletion($user);
-        $preSummary = $eligibility->getPretestScoresByModule($user);
-        $preScore = $preSummary['avg_score'] ?? 0.0;
+        $preStatus = $eligibility->getPretestStatus($user);
+        $preScore = $preStatus['score'] ?? 0.0;
 
         $questions = [];
         if ($gate['is_posttest_unlocked']) {
@@ -168,30 +168,31 @@ class EvaluationController extends Controller
             ])->all();
         }
 
-        $modulesProgress = EducationalModule::with(['topics:id,educational_module_id'])
+        $moduleModels = EducationalModule::with(['topics:id,educational_module_id'])
             ->orderBy('module_number')
-            ->get()
-            ->map(function (EducationalModule $m) use ($user, $eligibility, $preSummary): array {
-                $topicIds = $m->topics->pluck('id');
-                $done = $topicIds->isEmpty()
-                    ? 0
-                    : $user->moduleProgresses()->whereIn('module_topic_id', $topicIds)->where('is_completed', true)->count();
+            ->get();
+        $accessMap = $eligibility->getModuleAccessMap($user, $moduleModels);
 
-                return [
-                    'id' => $m->id,
-                    'module_number' => $m->module_number,
-                    'title' => $m->title,
-                    'completed_topics' => $done,
-                    'total_topics' => $topicIds->count(),
-                    'is_completed' => $topicIds->isNotEmpty() && $done >= $topicIds->count(),
-                    'pretest_score' => $eligibility->resolveModulePretestScore($preSummary, $m->module_number),
-                ];
-            });
+        $modulesProgress = $moduleModels->map(function (EducationalModule $m) use ($accessMap): array {
+            $access = $accessMap[$m->id];
+
+            return [
+                'id' => $m->id,
+                'module_number' => $m->module_number,
+                'title' => $m->title,
+                'completed_topics' => $access['completed_topics'],
+                'total_topics' => $access['total_topics'],
+                'is_completed' => $access['is_completed'],
+                'is_locked' => $access['is_locked'],
+                'lock_reason' => $access['lock_reason'],
+                'required_module_number' => $access['required_module_number'],
+            ];
+        });
 
         return Inertia::render('Evaluation/Posttest', [
             'gate' => $gate,
             'preScore' => $preScore,
-            'hasAnyPretest' => $preSummary['completed_count'] > 0,
+            'hasAnyPretest' => $preStatus['has_submitted_pretest'],
             'questions' => $questions,
             'modulesProgress' => $modulesProgress,
         ]);
@@ -201,6 +202,10 @@ class EvaluationController extends Controller
     {
         $user = Auth::user();
         $gate = $eligibility->syncAllModulesCompletion($user);
+
+        if ($user->isMahasiswa() && $gate['has_completed_posttest']) {
+            abort(403, 'Post-Test hanya dapat dikerjakan satu kali.');
+        }
 
         if ($user->isMahasiswa() && ! $gate['is_posttest_unlocked']) {
             abort(403, 'Post-Test belum dapat dikerjakan. Selesaikan seluruh modul dan tunggu 3 hari sejak penyelesaian modul terakhir.');
@@ -235,23 +240,36 @@ class EvaluationController extends Controller
         $preScore = $eligibility->calculateAggregatePretestScore($user);
         $nGain = $eligibility->calculateNGain($preScore, (float) $postScore);
 
-        $posttest = EvaluationResponse::create([
-            'user_id' => $user->id,
-            'type' => 'post_test',
-            'module_number' => null,
-            'raw_answers' => $rawAnswers,
-            'scores_per_module' => null,
-            'total_score' => $postScore,
-            'n_gain_score' => $nGain,
-            'submitted_at' => now(),
-        ]);
+        $posttest = DB::transaction(function () use ($user, $rawAnswers, $postScore, $nGain): EvaluationResponse {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-        $user->update([
-            'posttest_completed' => true,
-            'points' => (int) $user->points + 100,
-        ]);
+            if ($lockedUser->isMahasiswa() && (
+                (bool) $lockedUser->posttest_completed
+                || EvaluationResponse::where('user_id', $lockedUser->id)->where('type', 'post_test')->whereNull('module_number')->exists()
+            )) {
+                abort(403, 'Post-Test hanya dapat dikerjakan satu kali.');
+            }
 
-        GoogleSheetsSyncService::syncPosttestSubmission($user, $posttest, $nGain);
+            $created = EvaluationResponse::create([
+                'user_id' => $lockedUser->id,
+                'type' => 'post_test',
+                'module_number' => null,
+                'raw_answers' => $rawAnswers,
+                'scores_per_module' => null,
+                'total_score' => $postScore,
+                'n_gain_score' => $nGain,
+                'submitted_at' => now(),
+            ]);
+
+            $lockedUser->update([
+                'posttest_completed' => true,
+                'points' => (int) $lockedUser->points + 100,
+            ]);
+
+            return $created;
+        });
+
+        GoogleSheetsSyncService::syncPosttestSubmission($user->fresh(), $posttest, $nGain);
 
         return redirect()->route('posttest.show')
             ->with('success', 'Post-Test berhasil diselesaikan (Skor Akhir: '.$postScore.'/100, N-Gain: '.$nGain.').');

@@ -120,8 +120,10 @@ class MobileApiTest extends TestCase
         $mhs = User::where('email', 'mhs@unib.ac.id')->first();
         $token = $mhs->createToken('test')->plainTextToken;
         $module1 = EducationalModule::where('module_number', 1)->first();
+        $module2 = EducationalModule::where('module_number', 2)->first();
         $topic1 = $module1->topics()->first();
-        $question = TestQuestion::preTest()->where('module_target', 1)->orderBy('id')->firstOrFail();
+        $topic2 = $module2->topics()->first();
+        $question = TestQuestion::preTest()->orderBy('id')->firstOrFail();
         $question->update([
             'options' => [...$question->options, ['label' => 'E', 'text' => 'Pilihan E'], ['label' => 'F', 'text' => 'Pilihan F']],
             'correct_answer' => 'F',
@@ -140,34 +142,45 @@ class MobileApiTest extends TestCase
         $readForbidden->assertStatus(403)
             ->assertJson(['requires_pretest' => true]);
 
-        // 2. Ambil Soal Pre-Test
+        // 1b. Endpoint lama Pre-Test per modul mengembalikan 410 Gone dengan rujukan ke /api/v1/pretest
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson("/api/v1/modules/{$module1->id}/pretest")
+            ->assertStatus(410)
+            ->assertJson(['reason' => 'moved_to_global_pretest', 'redirect_endpoint' => '/api/v1/pretest']);
+
+        // 2. Ambil Soal Pre-Test umum
         $pretestQuestions = $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson("/api/v1/modules/{$module1->id}/pretest");
+            ->getJson('/api/v1/pretest');
 
         $pretestQuestions->assertStatus(200)
             ->assertJsonPath('data.questions.0.options.5.label', 'F');
 
-        // 3. Submit Pre-Test
-        $questions = TestQuestion::where('module_target', 1)->get();
+        // 3. Submit Pre-Test 1x
+        $questions = TestQuestion::preTest()->get();
         $answers = [];
         foreach ($questions as $q) {
             $answers[$q->id] = $q->correct_answer;
         }
 
         $submitPretest = $this->withHeader('Authorization', "Bearer {$token}")
-            ->postJson("/api/v1/modules/{$module1->id}/pretest", [
+            ->postJson('/api/v1/pretest', [
                 'answers' => $answers,
             ]);
 
         $submitPretest->assertStatus(200)
             ->assertJson(['success' => true, 'data' => ['score' => 100]]);
 
-        // 4. Setelah Pre-Test, baca materi sekarang berhasil (200 OK)
+        // 4. Setelah Pre-Test, baca materi Modul 1 berhasil (200 OK), sementara Modul 2 terkunci
         $readSuccess = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson("/api/v1/modules/{$module1->id}/topic/{$topic1->id}");
 
         $readSuccess->assertStatus(200)
             ->assertJson(['success' => true, 'data' => ['points_earned' => 10]]);
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson("/api/v1/modules/{$module2->id}/topic/{$topic2->id}")
+            ->assertForbidden()
+            ->assertJsonPath('lock_reason', 'previous_module_incomplete');
 
         // 5. Endpoint lama Post-Test per modul mengembalikan 410 Gone dengan rujukan ke /api/v1/posttest
         $legacyPosttest = $this->withHeader('Authorization', "Bearer {$token}")

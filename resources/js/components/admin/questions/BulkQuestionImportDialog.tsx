@@ -91,7 +91,7 @@ export function BulkQuestionImportDialog({
                     </DialogTitle>
                     <DialogDescription>
                         {isPretest
-                            ? 'Unggah berkas Excel (.xlsx) berisi soal Pilihan Ganda atau Skala Likert (poin 0 sampai 5) untuk satu maupun beberapa modul sekaligus.'
+                            ? 'Unggah berkas Excel (.xlsx) berisi soal Pilihan Ganda atau Skala Likert (poin 0 sampai 5) untuk bank soal Pre-Test awal umum.'
                             : 'Unggah berkas Excel (.xlsx) berisi soal Pilihan Ganda atau Skala Likert (poin 0 sampai 5) untuk bank soal Post-Test akhir umum.'}
                     </DialogDescription>
                 </DialogHeader>
@@ -105,7 +105,7 @@ export function BulkQuestionImportDialog({
                             <ul className="list-disc space-y-1 pl-4">
                                 {isPretest ? (
                                     <li>
-                                        Isi kolom <strong>Nomor Modul Target*</strong> dengan angka modul aktif yang terdaftar di Kelola Modul.
+                                        Soal Pre-Test disimpan sebagai bank soal umum tanpa pengelompokan modul.
                                     </li>
                                 ) : (
                                     <li>

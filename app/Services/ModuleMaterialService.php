@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\EducationalModule;
 use App\Models\ModuleTopic;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -188,5 +189,43 @@ class ModuleMaterialService
         $this->pdfService->delete($pdfPath);
 
         return $topic;
+    }
+
+    /**
+     * Urutkan ulang urutan tampil subbab (order_index) tanpa mengubah kode subbab.
+     *
+     * @param  list<int>  $topicIds
+     * @return Collection<int, ModuleTopic>
+     */
+    public function reorderTopics(EducationalModule $module, array $topicIds): Collection
+    {
+        $normalizedIds = array_map('intval', $topicIds);
+
+        return DB::transaction(function () use ($module, $normalizedIds): Collection {
+            $existingIds = ModuleTopic::where('educational_module_id', $module->id)
+                ->lockForUpdate()
+                ->pluck('id')
+                ->map(fn (mixed $id): int => (int) $id)
+                ->all();
+
+            $sortedExisting = $existingIds;
+            $sortedIncoming = $normalizedIds;
+            sort($sortedExisting);
+            sort($sortedIncoming);
+
+            if ($sortedExisting !== $sortedIncoming) {
+                throw ValidationException::withMessages([
+                    'topic_ids' => 'Daftar urutan harus memuat seluruh subbab milik modul ini tanpa ID dari modul lain.',
+                ]);
+            }
+
+            foreach ($normalizedIds as $index => $topicId) {
+                ModuleTopic::where('educational_module_id', $module->id)
+                    ->whereKey($topicId)
+                    ->update(['order_index' => $index + 1]);
+            }
+
+            return $module->topics()->orderBy('order_index')->get();
+        });
     }
 }

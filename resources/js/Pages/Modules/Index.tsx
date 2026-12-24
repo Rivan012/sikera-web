@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -8,7 +8,7 @@ import { formatDateId } from '@/constants/akademik';
 import { useCountdown } from '@/hooks/use-countdown';
 import { BookOpenIcon, CheckIcon, ClipboardCheckIcon, ClockIcon, LockIcon } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
-import type { PosttestGate } from '@/types/sikera';
+import type { ModuleLockReason, PosttestGate, PretestStatus } from '@/types/sikera';
 
 interface ModuleCatalogItem {
     id: number;
@@ -23,23 +23,29 @@ interface ModuleCatalogItem {
     pdf_count: number;
     percentage: number;
     has_pretest: boolean;
-    pretest_score?: number | null;
+    is_locked: boolean;
+    lock_reason: ModuleLockReason;
+    required_module_id: number | null;
+    required_module_number: number | null;
+    required_module_title: string | null;
     all_topics_done: boolean;
 }
 
 interface ModulesIndexProps {
     modules: ModuleCatalogItem[];
+    pretestStatus: PretestStatus;
     avgPreScore?: number | null;
-    completedPretestCount?: number;
     posttestGate: PosttestGate;
 }
 
-export default function Index({ modules, avgPreScore, completedPretestCount = 0, posttestGate }: ModulesIndexProps) {
+export default function Index({ modules, pretestStatus, avgPreScore, posttestGate }: ModulesIndexProps) {
     const countdown = useCountdown(
         posttestGate.state === 'waiting_delay' ? posttestGate.posttest_available_at : null,
         posttestGate.remaining_seconds,
         () => router.reload({ only: ['posttestGate'] }),
     );
+
+    const pretestDone = pretestStatus.has_completed_pretest;
 
     return (
         <AppLayout title="Katalog Modul Flipbook PDF">
@@ -54,32 +60,35 @@ export default function Index({ modules, avgPreScore, completedPretestCount = 0,
                                 <p className="text-sm font-bold text-slate-900 dark:text-white">
                                     Alur Evaluasi Bertahap SIKERA
                                 </p>
-                                {posttestGate.state === 'locked_incomplete' && (
+                                {!pretestDone ? (
                                     <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
-                                        Kerjakan Pre-Test tiap modul sebelum membuka flipbook PDF ({posttestGate.completed_topics}/{posttestGate.total_topics} subbab selesai). Post-Test akhir akan terbuka 3 hari setelah seluruh modul tuntas.
+                                        Kerjakan Pre-Test satu kali di awal untuk membuka Modul 1. Modul selanjutnya akan terbuka berurutan setelah modul sebelumnya selesai.
                                     </p>
-                                )}
-                                {posttestGate.state === 'waiting_delay' && (
+                                ) : posttestGate.state === 'locked_incomplete' ? (
                                     <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
-                                        Seluruh modul selesai! Post-Test akhir terbuka pada {formatDateId(posttestGate.posttest_available_at, true)} ({countdown.label}).
+                                        Pelajari modul secara berurutan ({posttestGate.completed_modules}/{posttestGate.total_modules} modul, {posttestGate.completed_topics}/{posttestGate.total_topics} subbab selesai). Countdown Post-Test 3 hari akan aktif setelah seluruh modul tuntas.
                                     </p>
-                                )}
-                                {posttestGate.state === 'ready' && (
+                                ) : posttestGate.state === 'waiting_delay' ? (
+                                    <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
+                                        Seluruh modul selesai. Post-Test akhir terbuka pada {formatDateId(posttestGate.posttest_available_at, true)} ({countdown.label}).
+                                    </p>
+                                ) : posttestGate.state === 'ready' ? (
                                     <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
                                         Masa jeda 3 hari telah selesai. Silakan lanjutkan mengerjakan Post-Test akhir terpadu.
                                     </p>
-                                )}
-                                {posttestGate.state === 'completed' && (
+                                ) : (
                                     <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
                                         Anda telah menuntaskan seluruh modul dan Post-Test akhir.
                                     </p>
                                 )}
                                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                                     <Badge color={avgPreScore !== null && avgPreScore !== undefined ? 'info' : 'gray'} size="sm">
-                                        Rata-rata Pre-Test:{' '}
+                                        Nilai Pre-Test:{' '}
                                         {avgPreScore !== null && avgPreScore !== undefined
-                                            ? `${avgPreScore}/100 (${completedPretestCount} modul)`
-                                            : 'Belum ada'}
+                                            ? `${avgPreScore}/100`
+                                            : pretestDone
+                                              ? 'Tercatat'
+                                              : 'Belum dikerjakan'}
                                     </Badge>
                                     <Badge color={posttestGate.latest_posttest ? 'success' : 'gray'} size="sm">
                                         Nilai Post-Test:{' '}
@@ -95,15 +104,22 @@ export default function Index({ modules, avgPreScore, completedPretestCount = 0,
                                 </div>
                             </div>
                         </div>
-                        <Link
-                            href="/posttest"
-                            className={buttonVariants({
-                                variant: posttestGate.state === 'ready' ? 'default' : 'outline',
-                                size: 'sm',
-                            })}
-                        >
-                            {posttestGate.state === 'ready' ? 'Mulai Post-Test Akhir' : 'Status Post-Test'}
-                        </Link>
+
+                        {!pretestDone ? (
+                            <Link href="/pretest" className={buttonVariants({ variant: 'default', size: 'sm' })}>
+                                Mulai Pre-Test Awal
+                            </Link>
+                        ) : (
+                            <Link
+                                href="/posttest"
+                                className={buttonVariants({
+                                    variant: posttestGate.state === 'ready' ? 'default' : 'outline',
+                                    size: 'sm',
+                                })}
+                            >
+                                {posttestGate.state === 'ready' ? 'Mulai Post-Test Akhir' : 'Status Post-Test'}
+                            </Link>
+                        )}
                     </CardContent>
                 </Card>
 
@@ -133,13 +149,16 @@ export default function Index({ modules, avgPreScore, completedPretestCount = 0,
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <Badge color="primary">Modul {mod.module_number}</Badge>
                                                 <Badge color="gray">{mod.pdf_count} Flipbook PDF</Badge>
-                                                {mod.all_topics_done && <Badge color="success">Tuntas</Badge>}
-                                                {mod.pretest_score !== null && mod.pretest_score !== undefined ? (
-                                                    <Badge color="info">Pre-Test: {mod.pretest_score}/100</Badge>
-                                                ) : mod.has_pretest ? (
-                                                    <Badge color="info">Pre-Test Selesai</Badge>
+                                                {mod.all_topics_done ? (
+                                                    <Badge color="success">Tuntas</Badge>
+                                                ) : mod.is_locked ? (
+                                                    <Badge color="warning">
+                                                        {mod.lock_reason === 'pretest_required'
+                                                            ? 'Wajib Pre-Test Awal'
+                                                            : `Terkunci (Modul ${mod.required_module_number})`}
+                                                    </Badge>
                                                 ) : (
-                                                    <Badge color="warning">Terkunci Pre-Test</Badge>
+                                                    <Badge color="info">Terbuka</Badge>
                                                 )}
                                             </div>
                                             <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -170,24 +189,36 @@ export default function Index({ modules, avgPreScore, completedPretestCount = 0,
                                             <ProgressBar value={mod.percentage} label={`Progres Modul ${mod.module_number}`} />
                                         </div>
 
-                                        <div className="flex justify-end">
-                                            {mod.has_pretest ? (
-                                                <Link
-                                                    href={`/modules/${mod.id}`}
-                                                    className={buttonVariants({ variant: mod.all_topics_done ? 'outline' : 'default', size: 'sm' })}
-                                                >
-                                                    {mod.all_topics_done ? <CheckIcon /> : <BookOpenIcon />}
-                                                    {mod.all_topics_done ? 'Tinjau Subbab' : 'Buka Daftar Subbab'}
-                                                </Link>
-                                            ) : (
-                                                <Link
-                                                    href={`/modules/${mod.id}/pretest`}
-                                                    className={buttonVariants({ variant: 'default', size: 'sm' })}
-                                                >
-                                                    <LockIcon />
-                                                    Kerjakan Pre-Test Modul {mod.module_number}
-                                                </Link>
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            {mod.is_locked && mod.lock_reason === 'previous_module_incomplete' && (
+                                                <span className="text-xs text-slate-600 dark:text-slate-300">
+                                                    Selesaikan Modul {mod.required_module_number} terlebih dahulu
+                                                </span>
                                             )}
+                                            <div className="ml-auto">
+                                                {!mod.is_locked ? (
+                                                    <Link
+                                                        href={`/modules/${mod.id}`}
+                                                        className={buttonVariants({ variant: mod.all_topics_done ? 'outline' : 'default', size: 'sm' })}
+                                                    >
+                                                        {mod.all_topics_done ? <CheckIcon /> : <BookOpenIcon />}
+                                                        {mod.all_topics_done ? 'Tinjau Subbab' : 'Buka Daftar Subbab'}
+                                                    </Link>
+                                                ) : mod.lock_reason === 'pretest_required' ? (
+                                                    <Link
+                                                        href="/pretest"
+                                                        className={buttonVariants({ variant: 'default', size: 'sm' })}
+                                                    >
+                                                        <LockIcon />
+                                                        Kerjakan Pre-Test Awal
+                                                    </Link>
+                                                ) : (
+                                                    <Button type="button" variant="outline" size="sm" disabled>
+                                                        <LockIcon />
+                                                        Terkunci
+                                                    </Button>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

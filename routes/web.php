@@ -58,7 +58,7 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::get('/biodata', [AuthController::class, 'showBiodata'])->name('biodata.show');
     Route::post('/biodata', [AuthController::class, 'saveBiodata'])->name('biodata.save');
 
-    // Research Evaluation (Pre-Test per Modul & Post-Test Terpadu 3 Hari Setelah Semua Modul Selesai)
+    // Research Evaluation (Pre-Test Awal 1x & Post-Test Terpadu 1x Setelah 3 Hari Semua Modul Selesai)
     Route::get('/pretest', [EvaluationController::class, 'showPretest'])->name('pretest.show');
     Route::post('/pretest', [EvaluationController::class, 'submitPretest'])->name('pretest.submit');
     Route::get('/posttest', [EvaluationController::class, 'showPosttest'])->name('posttest.show');
@@ -124,6 +124,7 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::get('/admin/modules', [AdminModuleController::class, 'index'])->name('admin.modules.index');
     Route::post('/admin/modules', [AdminModuleController::class, 'store'])->name('admin.modules.store');
     Route::post('/admin/modules/{id}/banner', [AdminModuleController::class, 'updateBanner'])->name('admin.modules.banner.update');
+    Route::put('/admin/modules/{id}/topics/reorder', [AdminModuleController::class, 'reorderTopics'])->name('admin.modules.topics.reorder');
     Route::post('/admin/modules/{id}/topics', [AdminModuleController::class, 'storeTopic'])->name('admin.modules.topics.store');
     Route::put('/admin/topics/{topicId}/quiz', [AdminModuleController::class, 'saveTopicQuiz'])->name('admin.topics.quiz.save');
     Route::delete('/admin/topics/{topicId}/quiz', [AdminModuleController::class, 'destroyTopicQuiz'])->name('admin.topics.quiz.destroy');

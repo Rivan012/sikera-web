@@ -58,7 +58,7 @@ class AdminModuleCrudTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_superadmin_dapat_menghapus_modul_beserta_topik_dan_soal_terkait(): void
+    public function test_superadmin_dapat_menghapus_modul_beserta_topik_dan_menjaga_bank_soal_umum(): void
     {
         // 1. Buat data modul tiruan
         $module = EducationalModule::create([
@@ -78,9 +78,10 @@ class AdminModuleCrudTest extends TestCase
             'order_index' => 1,
         ]);
 
-        // 3. Buat soal kuesioner terkait modul ini
+        // 3. Buat soal kuesioner Pre-Test umum
         $question = TestQuestion::create([
-            'module_target' => 888,
+            'question_type' => TestQuestion::TYPE_PRETEST,
+            'module_target' => null,
             'question_text' => 'Pertanyaan uji hapus modul?',
             'options' => ['A' => 'Opsi 1', 'B' => 'Opsi 2'],
             'correct_answer' => 'A',
@@ -93,10 +94,10 @@ class AdminModuleCrudTest extends TestCase
         $response->assertRedirect(route('admin.modules.index'));
         $response->assertSessionHas('success');
 
-        // 5. Verifikasi modul, topik, dan soal terhapus dari database
+        // 5. Verifikasi modul & topik terhapus, sementara bank soal Pre-Test umum tetap utuh
         $this->assertDatabaseMissing('educational_modules', ['id' => $module->id]);
         $this->assertDatabaseMissing('module_topics', ['id' => $topic->id]);
-        $this->assertDatabaseMissing('test_questions', ['id' => $question->id]);
+        $this->assertDatabaseHas('test_questions', ['id' => $question->id]);
     }
 
     public function test_mahasiswa_tidak_dapat_menghapus_modul_melalui_web(): void
@@ -134,7 +135,8 @@ class AdminModuleCrudTest extends TestCase
         ]);
 
         $question = TestQuestion::create([
-            'module_target' => 890,
+            'question_type' => TestQuestion::TYPE_PRETEST,
+            'module_target' => null,
             'question_text' => 'Pertanyaan uji API?',
             'options' => ['A' => 'Jawaban A', 'B' => 'Jawaban B'],
             'correct_answer' => 'A',
@@ -150,7 +152,7 @@ class AdminModuleCrudTest extends TestCase
 
         $this->assertDatabaseMissing('educational_modules', ['id' => $module->id]);
         $this->assertDatabaseMissing('module_topics', ['id' => $topic->id]);
-        $this->assertDatabaseMissing('test_questions', ['id' => $question->id]);
+        $this->assertDatabaseHas('test_questions', ['id' => $question->id]);
     }
 
     public function test_mahasiswa_tidak_dapat_menghapus_modul_melalui_rest_api(): void
@@ -199,7 +201,8 @@ class AdminModuleCrudTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('test_questions', [
-            'module_target' => 1,
+            'question_type' => TestQuestion::TYPE_PRETEST,
+            'module_target' => null,
             'correct_answer' => 'B',
         ]);
     }
@@ -251,7 +254,7 @@ class AdminModuleCrudTest extends TestCase
                 'excel_file' => new UploadedFile($path, 'modul.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
             ])->assertRedirect(route('admin.modules.index'))->assertSessionHas('success');
 
-            $question = TestQuestion::preTest()->where('module_target', 1)->where('correct_answer', 'G')->sole();
+            $question = TestQuestion::preTest()->whereNull('module_target')->where('correct_answer', 'G')->sole();
             $this->assertSame(range('A', 'G'), array_column($question->options, 'label'));
             $this->assertSame('Opsi G', $question->options[6]['text']);
         } finally {

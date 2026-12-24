@@ -98,6 +98,11 @@ interface ModuleTopicPageProps {
     allTopics: TopicNavItem[];
     prevTopic: TopicNavItem | null;
     nextTopic: TopicNavItem | null;
+    nextModule?: {
+        id: number;
+        module_number: number;
+        title: string;
+    } | null;
     hasPdfFile: boolean;
     pdfUrl: string | null;
     posttestGate: PosttestGate;
@@ -109,6 +114,7 @@ export default function Topic({
     allTopics,
     prevTopic,
     nextTopic,
+    nextModule,
     hasPdfFile,
     pdfUrl,
     quiz,
@@ -513,6 +519,11 @@ export default function Topic({
                             {posttestGate.is_posttest_unlocked
                                 ? 'Lanjut ke Post-Test Akhir'
                                 : `Status Post-Test (${formatDateId(posttestGate.posttest_available_at)})`}
+                            <ChevronRightIcon />
+                        </Link>
+                    ) : nextModule ? (
+                        <Link href={`/modules/${nextModule.id}`} className={buttonVariants({ variant: 'default' })}>
+                            Lanjut Modul {nextModule.module_number}
                             <ChevronRightIcon />
                         </Link>
                     ) : (

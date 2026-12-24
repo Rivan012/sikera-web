@@ -372,6 +372,7 @@ class DatabaseSeeder extends Seeder
             TestQuestion::create([
                 'question_type' => TestQuestion::TYPE_PRETEST,
                 ...$q,
+                'module_target' => null,
             ]);
         }
 

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\GamificationController;
 use App\Http\Controllers\Api\ModuleController;
 use App\Http\Controllers\Api\ModuleTopicQuizController;
 use App\Http\Controllers\Api\PosterController;
+use App\Http\Controllers\Api\RatingController;
 use App\Http\Controllers\Api\SelfCareController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -81,15 +82,23 @@ Route::prefix('v1')->group(function () {
             Route::post('/{id}/posttest', [ModuleController::class, 'submitPosttest']);
         });
 
-        // 4.3b Post-Test Akhir Terpadu (Terbuka 3 Hari Setelah Semua Modul Selesai)
+        // 4.3a Pre-Test Awal Terpadu (1x Saja Sebelum Modul 1 Terbuka)
+        Route::prefix('pretest')->group(function () {
+            Route::get('/status', [EvaluationApiController::class, 'pretestStatus']);
+            Route::get('/', [EvaluationApiController::class, 'getPretestQuestions']);
+            Route::post('/', [EvaluationApiController::class, 'submitPretest']);
+        });
+
+        // 4.3b Post-Test Akhir Terpadu (Terbuka 3 Hari Setelah Semua Modul Selesai, 1x Saja)
         Route::prefix('posttest')->group(function () {
             Route::get('/status', [EvaluationApiController::class, 'status']);
             Route::get('/', [EvaluationApiController::class, 'getQuestions']);
             Route::post('/', [EvaluationApiController::class, 'submit']);
         });
 
-        // 4.3c Pengelolaan Soal Pre-Test (Per Modul) & Post-Test (Khusus Admin)
+        // 4.3c Pengelolaan Soal Pre-Test & Post-Test (Bank Umum, Khusus Admin) & Urutan Subbab
         Route::prefix('admin')->group(function () {
+            Route::put('/modules/{id}/topics/reorder', [ModuleController::class, 'reorderTopics']);
             Route::get('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'showForAdmin']);
             Route::put('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'saveForAdmin']);
             Route::delete('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'destroyForAdmin']);
@@ -142,5 +151,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/diary', [GamificationController::class, 'getDiary']);
             Route::post('/diary', [GamificationController::class, 'storeDiary']);
         });
+
+        // 4.8 Rating Aplikasi (1 rating per pengguna, rentang 1-5)
+        Route::post('/rating', [RatingController::class, 'store']);
     });
 });

@@ -49,7 +49,7 @@ class ImmediateEvaluationScoreDisplayTest extends TestCase
     public function test_mahasiswa_langsung_melihat_nilai_pretest_dan_posttest_di_modul_dashboard_dan_api_dengan_jeda_3_hari_tetap_aktif(): void
     {
         $module1 = EducationalModule::where('module_number', 1)->firstOrFail();
-        $preQuestions = TestQuestion::preTest()->where('module_target', 1)->orderBy('id')->get();
+        $preQuestions = TestQuestion::preTest()->orderBy('id')->get();
         $this->assertNotEmpty($preQuestions);
 
         $preAnswers = [];
@@ -68,29 +68,35 @@ class ImmediateEvaluationScoreDisplayTest extends TestCase
 
         $this->actingAs($this->mahasiswa)
             ->followingRedirects()
-            ->post(route('modules.pretest.submit', $module1->id), ['answers' => $preAnswers])
+            ->post(route('pretest.submit'), ['answers' => $preAnswers])
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Modules/Show')
-                ->where('evaluationSummary.module_pretest_score', $expectedPreScore)
-                ->where('evaluationSummary.avg_pretest_score', $expectedPreScore)
-                ->where('evaluationSummary.completed_pretest_count', 1)
-                ->where('evaluationSummary.posttest_score', null)
-                ->where('justSubmittedPretest.module_number', 1)
+                ->component('Evaluation/Pretest')
+                ->where('pretestStatus.state', 'completed')
+                ->where('pretestStatus.score', $expectedPreScore)
                 ->where('justSubmittedPretest.score', $expectedPreScore)
                 ->where('justSubmittedPretest.correct_count', 1)
                 ->where('justSubmittedPretest.total_questions', $preQuestions->count())
             );
 
-        // Nilai Pre-Test tetap tampil di Katalog Modul dan Menu Utama Mahasiswa
+        // Nilai Pre-Test tampil di Detail Modul 1, Katalog Modul, dan Menu Utama Mahasiswa
+        $this->actingAs($this->mahasiswa)
+            ->get(route('modules.show', $module1->id))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Modules/Show')
+                ->where('evaluationSummary.pretest_score', $expectedPreScore)
+                ->where('evaluationSummary.posttest_score', null)
+            );
+
         $this->actingAs($this->mahasiswa)
             ->get(route('modules.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Modules/Index')
                 ->where('avgPreScore', $expectedPreScore)
-                ->where('completedPretestCount', 1)
-                ->where('modules.0.pretest_score', $expectedPreScore)
+                ->where('modules.0.is_locked', false)
+                ->where('modules.1.is_locked', true)
             );
 
         $this->actingAs($this->mahasiswa)
@@ -100,7 +106,8 @@ class ImmediateEvaluationScoreDisplayTest extends TestCase
                 ->component('Mahasiswa/Dashboard')
                 ->where('hasAnyPretest', true)
                 ->where('avgPreScore', $expectedPreScore)
-                ->where('modules.0.pretest_score', $expectedPreScore)
+                ->where('modules.0.is_locked', false)
+                ->where('modules.1.is_locked', true)
             );
 
         // Selesaikan seluruh subbab -> jeda 3 hari Post-Test tetap berlaku
@@ -118,7 +125,7 @@ class ImmediateEvaluationScoreDisplayTest extends TestCase
                 ->component('Evaluation/Posttest')
                 ->where('gate.state', 'waiting_delay')
                 ->where('hasAnyPretest', true)
-                ->where('modulesProgress.0.pretest_score', $expectedPreScore)
+                ->where('preScore', $expectedPreScore)
             );
 
         // Lewati jeda 3 hari lalu kirim Post-Test -> nilai Pre-Test & Post-Test langsung tampil bersamaan
@@ -141,7 +148,6 @@ class ImmediateEvaluationScoreDisplayTest extends TestCase
                 ->where('gate.latest_posttest.pre_score', $expectedPreScore)
                 ->where('gate.latest_posttest.total_score', 100)
                 ->where('gate.latest_posttest.n_gain_score', 1)
-                ->where('modulesProgress.0.pretest_score', $expectedPreScore)
             );
 
         // Kembali ke detail modul -> ringkasan langsung menampilkan Pre-Test & Post-Test
@@ -150,7 +156,7 @@ class ImmediateEvaluationScoreDisplayTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Modules/Show')
-                ->where('evaluationSummary.module_pretest_score', $expectedPreScore)
+                ->where('evaluationSummary.pretest_score', $expectedPreScore)
                 ->where('evaluationSummary.posttest_score', 100)
                 ->where('evaluationSummary.n_gain_score', 1)
             );
@@ -160,12 +166,14 @@ class ImmediateEvaluationScoreDisplayTest extends TestCase
         $this->withToken($token)
             ->getJson('/api/v1/dashboard')
             ->assertOk()
+            ->assertJsonPath('data.pretest_status.score', $expectedPreScore)
             ->assertJsonPath('data.modules.0.pretest_score', $expectedPreScore)
             ->assertJsonPath('data.modules.0.posttest_score', 100);
 
         $this->withToken($token)
             ->getJson('/api/v1/modules')
             ->assertOk()
+            ->assertJsonPath('data.pretest_status.score', $expectedPreScore)
             ->assertJsonPath('data.modules.0.pretest_score', $expectedPreScore)
             ->assertJsonPath('data.modules.0.posttest_score', 100);
     }

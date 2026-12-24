@@ -66,12 +66,7 @@ class AdminTestQuestionApiController extends Controller
             return $denied;
         }
 
-        $moduleNumber = $request->query('module_number');
-        $questions = TestQuestion::preTest()
-            ->when($moduleNumber !== null && $moduleNumber !== '', fn ($q) => $q->where('module_target', (int) $moduleNumber))
-            ->orderBy('module_target')
-            ->orderBy('id')
-            ->get();
+        $questions = TestQuestion::preTest()->orderBy('id')->get();
 
         return response()->json([
             'success' => true,
@@ -90,9 +85,7 @@ class AdminTestQuestionApiController extends Controller
 
         $data = $this->payload($request);
 
-        $validator = $this->makeValidator($data, [
-            'module_target' => ['required', 'integer', 'exists:educational_modules,module_number'],
-        ]);
+        $validator = $this->makeValidator($data);
 
         if ($validator->fails()) {
             return response()->json([
@@ -107,7 +100,7 @@ class AdminTestQuestionApiController extends Controller
         $question = TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
             'answer_format' => $validated['answer_format'],
-            'module_target' => (int) $validated['module_target'],
+            'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
             'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
@@ -134,9 +127,7 @@ class AdminTestQuestionApiController extends Controller
 
         $data = $this->payload($request, $question);
 
-        $validator = $this->makeValidator($data, [
-            'module_target' => ['required', 'integer', 'exists:educational_modules,module_number'],
-        ]);
+        $validator = $this->makeValidator($data);
 
         if ($validator->fails()) {
             return response()->json([
@@ -150,7 +141,7 @@ class AdminTestQuestionApiController extends Controller
 
         $question->update([
             'answer_format' => $validated['answer_format'],
-            'module_target' => (int) $validated['module_target'],
+            'module_target' => null,
             'question_text' => $validated['question_text'],
             'options' => $validated['options'],
             'correct_answer' => $validated['answer_format'] === TestQuestion::FORMAT_LIKERT ? null : $validated['correct_answer'],
@@ -362,22 +353,16 @@ class AdminTestQuestionApiController extends Controller
                 $input['overwrite'] = $parsedOverwrite;
             }
         }
-        if ($request->has('default_module_target') && trim((string) $request->input('default_module_target')) === '') {
-            $input['default_module_target'] = null;
-        }
 
         $validator = Validator::make($input, [
             'excel_file' => ['required', 'file', 'mimes:xlsx', 'max:10240'],
             'overwrite' => ['nullable', 'boolean'],
-            'default_module_target' => ['nullable', 'integer', 'exists:educational_modules,module_number'],
         ], [
             'excel_file.required' => 'Pilih berkas Excel (.xlsx) terlebih dahulu.',
             'excel_file.file' => 'Berkas yang diunggah tidak valid.',
             'excel_file.mimes' => 'Berkas soal harus berformat Excel (.xlsx).',
             'excel_file.max' => 'Ukuran berkas Excel maksimal 10 MB.',
             'overwrite.boolean' => 'Pilihan perbarui soal duplikat harus bernilai benar atau salah.',
-            'default_module_target.integer' => 'Nomor modul sasaran bawaan harus berupa angka bulat.',
-            'default_module_target.exists' => 'Modul sasaran bawaan tidak ditemukan.',
         ]);
 
         if ($validator->fails()) {
@@ -389,16 +374,12 @@ class AdminTestQuestionApiController extends Controller
         }
 
         $overwrite = array_key_exists('overwrite', $input) ? (bool) $input['overwrite'] : true;
-        $defaultModule = isset($input['default_module_target']) && $input['default_module_target'] !== null
-            ? (int) $input['default_module_target']
-            : null;
 
         try {
             $result = $importService->import(
                 filePath: $request->file('excel_file')->getRealPath(),
                 questionType: $questionType,
                 overwriteExisting: $overwrite,
-                defaultModuleTarget: $questionType === TestQuestion::TYPE_PRETEST ? $defaultModule : null,
             );
 
             return response()->json([

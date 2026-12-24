@@ -136,31 +136,35 @@ class AlurSistemSikeraTest extends TestCase
         $response->assertRedirect(route('mahasiswa.dashboard'));
     }
 
-    public function test_pretest_modul_dikerjakan_sebelum_mengakses_materi_modul(): void
+    public function test_pretest_awal_dikerjakan_satu_kali_sebelum_mengakses_modul_secara_berurutan(): void
     {
         $mhs = User::where('email', 'mhs@unib.ac.id')->firstOrFail();
         $this->actingAs($mhs);
 
         $module1 = EducationalModule::where('module_number', 1)->firstOrFail();
+        $module2 = EducationalModule::where('module_number', 2)->firstOrFail();
 
         $this->get("/modules/{$module1->id}")
-            ->assertRedirect(route('modules.pretest.show', $module1->id));
+            ->assertRedirect(route('pretest.show'));
 
         $this->get("/modules/{$module1->id}/pretest")
+            ->assertRedirect(route('pretest.show'));
+
+        $this->get('/pretest')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Evaluation/ModulePretest')
-                ->where('module.module_number', 1)
+                ->component('Evaluation/Pretest')
+                ->where('pretestStatus.state', 'ready')
             );
 
-        $questions = TestQuestion::preTest()->where('module_target', 1)->get();
+        $questions = TestQuestion::preTest()->get();
         $answers = [];
         foreach ($questions as $q) {
             $answers[$q->id] = $q->correct_answer;
         }
 
-        $this->post("/modules/{$module1->id}/pretest", ['answers' => $answers])
-            ->assertRedirect(route('modules.show', $module1->id));
+        $this->post('/pretest', ['answers' => $answers])
+            ->assertRedirect(route('pretest.show'));
 
         $this->get("/modules/{$module1->id}")
             ->assertOk()
@@ -168,6 +172,9 @@ class AlurSistemSikeraTest extends TestCase
                 ->component('Modules/Show')
                 ->where('module.title', $module1->title)
             );
+
+        $this->get("/modules/{$module2->id}")
+            ->assertRedirect(route('modules.show', $module1->id));
     }
 
     public function test_posttest_terpadu_terbuka_3_hari_setelah_seluruh_modul_selesai(): void
@@ -316,17 +323,10 @@ class AlurSistemSikeraTest extends TestCase
         $mhs = User::where('email', 'mhs@unib.ac.id')->firstOrFail();
         $this->actingAs($mhs);
 
-        $module = EducationalModule::create([
-            'module_number' => 999,
-            'title' => 'Modul Uji Format Opsi',
-            'subtitle' => 'Sub judul modul uji',
-            'description' => 'Deskripsi modul uji',
-            'estimated_time' => '10 Menit',
-        ]);
-
+        TestQuestion::preTest()->delete();
         TestQuestion::create([
             'question_type' => TestQuestion::TYPE_PRETEST,
-            'module_target' => 999,
+            'module_target' => null,
             'question_text' => 'Berapa usia reproduksi sehat menurut BKKBN?',
             'options' => [
                 'A' => '21 tahun perempuan dan 25 tahun laki-laki',
@@ -338,10 +338,10 @@ class AlurSistemSikeraTest extends TestCase
             'explanation' => 'Penjelasan usia reproduksi sehat.',
         ]);
 
-        $this->get("/modules/{$module->id}/pretest")
+        $this->get('/pretest')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Evaluation/ModulePretest')
+                ->component('Evaluation/Pretest')
                 ->where('questions.0.options.0.text', '21 tahun perempuan dan 25 tahun laki-laki')
             );
     }

@@ -45,6 +45,21 @@ export interface FlashProps {
     } | null;
 }
 
+export type PretestState = 'ready' | 'completed';
+
+export interface PretestStatus {
+    state: PretestState;
+    has_completed_pretest: boolean;
+    has_submitted_pretest: boolean;
+    is_pretest_unlocked: boolean;
+    score: number | null;
+    submitted_at: string | null;
+    submitted_at_label: string | null;
+    total_questions: number;
+}
+
+export type ModuleLockReason = 'pretest_required' | 'previous_module_incomplete' | null;
+
 export type PosttestGateState = 'locked_incomplete' | 'waiting_delay' | 'ready' | 'completed';
 
 export interface LatestPosttestSummary {
@@ -76,6 +91,7 @@ export interface SharedProps extends InertiaPageProps {
         user: AuthUser | null;
     };
     flash: FlashProps;
+    pretestStatus: PretestStatus | null;
     posttestGate: PosttestGate | null;
     errors: Record<string, string>;
 }

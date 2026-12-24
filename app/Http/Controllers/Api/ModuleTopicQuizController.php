@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreModuleTopicQuizAttemptRequest;
 use App\Http\Requests\StoreModuleTopicQuizRequest;
-use App\Models\EvaluationResponse;
 use App\Models\ModuleTopic;
 use App\Models\ModuleTopicQuiz;
+use App\Services\EvaluationEligibilityService;
 use App\Services\ModuleTopicQuizService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -176,23 +176,29 @@ class ModuleTopicQuizController extends Controller
     {
         $user = $request->user();
         $topic->loadMissing('module');
+        $access = app(EvaluationEligibilityService::class)->getModuleAccess($user, $topic->module);
 
-        $hasPretest = $user->isAdmin() || EvaluationResponse::where('user_id', $user->id)
-            ->where('type', 'pre_test')
-            ->where(function ($query) use ($topic): void {
-                $query->where('module_number', $topic->module->module_number)
-                    ->orWhereNull('module_number');
-            })
-            ->exists();
-
-        if ($hasPretest) {
+        if (! $access['is_locked']) {
             return null;
+        }
+
+        if ($access['lock_reason'] === 'pretest_required') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Materi terkunci! Silakan selesaikan Pre-Test awal terlebih dahulu.',
+                'requires_pretest' => true,
+                'lock_reason' => 'pretest_required',
+                'module_id' => $topic->module->id,
+            ], 403);
         }
 
         return response()->json([
             'success' => false,
-            'message' => 'Materi terkunci! Silakan selesaikan Pre-Test Modul '.$topic->module->module_number.' terlebih dahulu.',
-            'requires_pretest' => true,
+            'message' => 'Modul '.$topic->module->module_number.' masih terkunci! Selesaikan seluruh subbab pada Modul '.$access['required_module_number'].' terlebih dahulu.',
+            'requires_previous_module' => true,
+            'lock_reason' => 'previous_module_incomplete',
+            'required_module_id' => $access['required_module_id'],
+            'required_module_number' => $access['required_module_number'],
             'module_id' => $topic->module->id,
         ], 403);
     }

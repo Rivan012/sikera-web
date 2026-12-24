@@ -120,22 +120,21 @@ class ModuleExcelImportService
                 }
             }
 
-            // 3. Proses Bank Soal Kuesioner
+            // 3. Proses Bank Soal Kuesioner (Bank Umum Pre-Test)
             foreach ($parsed['questions'] as $qData) {
-                $modTarget = (int) $qData['module_target'];
                 $options = TestQuestion::normalizeOptions($qData['options']);
                 if (count($options) < 2 || ! in_array($qData['correct_answer'], array_column($options, 'label'), true)) {
                     throw new Exception('Soal Excel "'.$qData['question_text'].'" harus memiliki minimal dua pilihan dan kunci yang sesuai.');
                 }
 
                 $existingQ = TestQuestion::preTest()
-                    ->where('module_target', $modTarget)
                     ->where('question_text', $qData['question_text'])
                     ->first();
 
                 if ($existingQ) {
                     if ($overwriteExisting) {
                         $existingQ->update([
+                            'module_target' => null,
                             'options' => $options,
                             'correct_answer' => $qData['correct_answer'],
                             'explanation' => $qData['explanation'] ?? $existingQ->explanation,
@@ -145,7 +144,7 @@ class ModuleExcelImportService
                 } else {
                     TestQuestion::create([
                         'question_type' => TestQuestion::TYPE_PRETEST,
-                        'module_target' => $modTarget,
+                        'module_target' => null,
                         'question_text' => $qData['question_text'],
                         'options' => $options,
                         'correct_answer' => $qData['correct_answer'],

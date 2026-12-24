@@ -152,7 +152,7 @@ export default function Index({
                                 }}
                             >
                                 <option value="all">Semua Jenis Evaluasi</option>
-                                <option value="pre_test">Pre-Test (per Modul)</option>
+                                <option value="pre_test">Pre-Test Awal (Umum)</option>
                                 <option value="post_test">Post-Test Akhir (Umum)</option>
                             </Select>
                         </div>
@@ -225,7 +225,7 @@ export default function Index({
                                                 <Badge color="success" size="sm">Post-Test Akhir (Umum)</Badge>
                                             ) : (
                                                 <Badge color="info" size="sm">
-                                                    Pre-Test {row.module_number ? `Modul ${row.module_number}` : 'Umum'}
+                                                    Pre-Test {row.module_number ? `Modul ${row.module_number}` : 'Awal (Umum)'}
                                                 </Badge>
                                             )}
                                         </TableCell>

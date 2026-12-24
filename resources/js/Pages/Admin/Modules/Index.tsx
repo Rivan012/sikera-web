@@ -18,20 +18,25 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
+    ArrowDownIcon,
+    ArrowUpIcon,
     BookOpenIcon,
-    ClipboardListIcon,
     DownloadIcon,
+    GripVerticalIcon,
+    ListOrderedIcon,
     PencilIcon,
     PlusIcon,
     TrashBinIcon,
     UploadIcon,
 } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { cn } from '@/utils';
 
 interface AdminTopicItem {
     id: number;
     topic_code: string;
     title: string;
+    order_index: number;
     youtube_video_id: string | null;
     material_description: string | null;
     has_pdf: boolean;
@@ -281,6 +286,11 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
     const [deletingModule, setDeletingModule] = useState<AdminModuleRow | null>(null);
     const [deletingTopic, setDeletingTopic] = useState<AdminTopicItem | null>(null);
     const [deletingQuiz, setDeletingQuiz] = useState<{ module: AdminModuleRow; topic: AdminTopicItem } | null>(null);
+    const [reorderingModule, setReorderingModule] = useState<AdminModuleRow | null>(null);
+    const [reorderItems, setReorderItems] = useState<AdminTopicItem[]>([]);
+    const [reorderError, setReorderError] = useState<string | null>(null);
+    const [savingOrder, setSavingOrder] = useState(false);
+    const [draggedTopicId, setDraggedTopicId] = useState<number | null>(null);
     const [busyDelete, setBusyDelete] = useState(false);
 
     const createForm = useForm({
@@ -522,6 +532,71 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         });
     };
 
+    const openReorderTopics = (mod: AdminModuleRow) => {
+        setReorderingModule(mod);
+        setReorderItems([...mod.topics]);
+        setReorderError(null);
+        setDraggedTopicId(null);
+    };
+
+    const moveReorderItem = (index: number, delta: -1 | 1) => {
+        setReorderItems((prev) => {
+            const targetIndex = index + delta;
+            if (targetIndex < 0 || targetIndex >= prev.length) {
+                return prev;
+            }
+            const next = [...prev];
+            const [moved] = next.splice(index, 1);
+            next.splice(targetIndex, 0, moved);
+            return next;
+        });
+    };
+
+    const dropReorderItem = (targetTopicId: number) => {
+        if (draggedTopicId === null || draggedTopicId === targetTopicId) {
+            setDraggedTopicId(null);
+            return;
+        }
+        setReorderItems((prev) => {
+            const fromIndex = prev.findIndex((item) => item.id === draggedTopicId);
+            const toIndex = prev.findIndex((item) => item.id === targetTopicId);
+            if (fromIndex === -1 || toIndex === -1) {
+                return prev;
+            }
+            const next = [...prev];
+            const [moved] = next.splice(fromIndex, 1);
+            next.splice(toIndex, 0, moved);
+            return next;
+        });
+        setDraggedTopicId(null);
+    };
+
+    const submitReorderTopics = (event: FormEvent) => {
+        event.preventDefault();
+        if (!reorderingModule || reorderItems.length < 2) {
+            return;
+        }
+        setSavingOrder(true);
+        setReorderError(null);
+        router.put(
+            `/admin/modules/${reorderingModule.id}/topics/reorder`,
+            { topic_ids: reorderItems.map((item) => item.id) },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setReorderingModule(null);
+                    setReorderItems([]);
+                },
+                onError: (errors) => {
+                    setReorderError(errors.topic_ids || 'Gagal menyimpan urutan subbab. Silakan coba lagi.');
+                },
+                onFinish: () => {
+                    setSavingOrder(false);
+                },
+            },
+        );
+    };
+
     return (
         <AppLayout
             title="Kelola Modul & Materi"
@@ -590,13 +665,12 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <Link
-                                            href={`/admin/pretest-questions?module=${mod.module_number}`}
-                                            className={buttonVariants({ variant: 'outline', size: 'xs' })}
-                                        >
-                                            <ClipboardListIcon />
-                                            Soal Pre-Test
-                                        </Link>
+                                        {mod.topics.length > 1 && (
+                                            <Button variant="outline" size="xs" onClick={() => openReorderTopics(mod)}>
+                                                <ListOrderedIcon />
+                                                Urutkan Subbab
+                                            </Button>
+                                        )}
                                         <Button variant="default" size="xs" onClick={() => openAddTopic(mod)}>
                                             <PlusIcon />
                                             Tambah Subbab
@@ -1246,12 +1320,110 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                 </DialogContent>
             </Dialog>
 
+            <Dialog
+                open={Boolean(reorderingModule)}
+                onOpenChange={(open) => {
+                    if (!open && !savingOrder) {
+                        setReorderingModule(null);
+                        setReorderError(null);
+                        setDraggedTopicId(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-xl">
+                    <DialogHeader>
+                        <DialogTitle>Urutkan Ulang Subbab Modul {reorderingModule?.module_number}</DialogTitle>
+                        <DialogDescription>
+                            Geser baris atau gunakan tombol Naik/Turun untuk mengatur urutan tampil subbab. Kode subbab tidak berubah saat urutan diperbarui.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={submitReorderTopics} className="flex flex-col gap-4">
+                        <FieldError message={reorderError ?? undefined} />
+
+                        <ol className="flex flex-col gap-2" aria-label="Daftar urutan subbab">
+                            {reorderItems.map((item, idx) => (
+                                <li
+                                    key={item.id}
+                                    draggable={!savingOrder}
+                                    onDragStart={() => setDraggedTopicId(item.id)}
+                                    onDragOver={(event) => event.preventDefault()}
+                                    onDrop={() => dropReorderItem(item.id)}
+                                    onDragEnd={() => setDraggedTopicId(null)}
+                                    className={cn(
+                                        'flex items-center justify-between gap-3 rounded-xl border bg-white p-3 transition-colors dark:bg-slate-900',
+                                        draggedTopicId === item.id
+                                            ? 'border-teal-600 bg-teal-50/70 dark:border-teal-400 dark:bg-teal-950/50'
+                                            : 'border-slate-200 dark:border-slate-700',
+                                    )}
+                                >
+                                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                        <span
+                                            aria-hidden="true"
+                                            className="cursor-grab text-slate-400 active:cursor-grabbing dark:text-slate-500"
+                                        >
+                                            <GripVerticalIcon />
+                                        </span>
+                                        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-slate-100 font-mono text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                            {idx + 1}
+                                        </span>
+                                        <span className="shrink-0 rounded bg-teal-50 px-2 py-0.5 font-mono text-xs font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-200">
+                                            {item.topic_code}
+                                        </span>
+                                        <span className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                            {item.title}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex shrink-0 items-center gap-1">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            disabled={idx === 0 || savingOrder}
+                                            onClick={() => moveReorderItem(idx, -1)}
+                                            aria-label={`Geser subbab ${item.topic_code} ke atas`}
+                                        >
+                                            <ArrowUpIcon />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            disabled={idx === reorderItems.length - 1 || savingOrder}
+                                            onClick={() => moveReorderItem(idx, 1)}
+                                            aria-label={`Geser subbab ${item.topic_code} ke bawah`}
+                                        >
+                                            <ArrowDownIcon />
+                                        </Button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ol>
+
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={savingOrder}
+                                onClick={() => setReorderingModule(null)}
+                            >
+                                Batal
+                            </Button>
+                            <Button type="submit" disabled={savingOrder || reorderItems.length < 2}>
+                                {savingOrder ? 'Menyimpan Urutan...' : 'Simpan Urutan'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
             <Dialog open={Boolean(deletingModule)} onOpenChange={(open) => !open && setDeletingModule(null)}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Hapus Modul {deletingModule?.module_number}?</DialogTitle>
                         <DialogDescription>
-                            Seluruh subbab dan soal Pre-Test milik Modul {deletingModule?.module_number} akan dihapus. Bank soal Post-Test umum tetap dipertahankan.
+                            Seluruh subbab milik Modul {deletingModule?.module_number} akan dihapus. Bank soal Pre-Test dan Post-Test umum tetap dipertahankan.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>

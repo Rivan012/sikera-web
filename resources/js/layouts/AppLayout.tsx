@@ -31,7 +31,7 @@ import {
     UsersIcon,
     XIcon,
 } from '@/icons';
-import type { AuthUser, PosttestGate, SharedProps } from '@/types/sikera';
+import type { AuthUser, PosttestGate, PretestStatus, SharedProps } from '@/types/sikera';
 import { cn } from '@/utils';
 
 interface NavItem {
@@ -70,7 +70,14 @@ function posttestBadge(gate: PosttestGate | null): ReactNode {
     }
 }
 
-function buildNavigation(user: AuthUser, gate: PosttestGate | null): NavGroup[] {
+function pretestBadge(status: PretestStatus | null, user: AuthUser): ReactNode {
+    const done = status ? status.has_submitted_pretest : user.pretest_completed;
+    return done
+        ? <Badge color="success" size="sm">Selesai</Badge>
+        : <Badge color="warning" size="sm">Wajib</Badge>;
+}
+
+function buildNavigation(user: AuthUser, gate: PosttestGate | null, preStatus: PretestStatus | null): NavGroup[] {
     const groups: NavGroup[] = [];
 
     if (user.role === 'admin') {
@@ -93,6 +100,14 @@ function buildNavigation(user: AuthUser, gate: PosttestGate | null): NavGroup[] 
             label: 'Ruang Kerja',
             items: [
                 { key: 'mhs-dashboard', label: 'Menu Utama', href: '/mahasiswa/dashboard', icon: <GridIcon />, match: ['/mahasiswa'] },
+                {
+                    key: 'mhs-pretest',
+                    label: 'Pre-Test Awal',
+                    href: '/pretest',
+                    icon: <ClipboardListIcon />,
+                    match: ['/pretest'],
+                    badge: pretestBadge(preStatus, user),
+                },
                 {
                     key: 'mhs-posttest',
                     label: 'Post-Test Akhir',
@@ -361,6 +376,7 @@ interface AppLayoutProps {
 export default function AppLayout({ title, children, actions }: AppLayoutProps) {
     const page = usePage<SharedProps>();
     const user = page.props.auth.user;
+    const preStatus = page.props.pretestStatus;
     const gate = page.props.posttestGate;
     const url = page.url;
     const isMobile = useIsMobile();
@@ -375,7 +391,7 @@ export default function AppLayout({ title, children, actions }: AppLayoutProps) 
         return <main className="mx-auto max-w-5xl p-6">{children}</main>;
     }
 
-    const groups = buildNavigation(user, gate);
+    const groups = buildNavigation(user, gate, preStatus);
 
     const toggleSidebar = () => {
         if (isMobile) {

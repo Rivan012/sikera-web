@@ -3,16 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ReorderModuleTopicsRequest;
 use App\Http\Requests\StoreModuleRequest;
 use App\Http\Requests\StoreModuleTopicRequest;
 use App\Http\Requests\UpdateModuleTopicRequest;
 use App\Models\EducationalModule;
-use App\Models\EvaluationResponse;
 use App\Models\ModuleProgress;
 use App\Models\ModuleTopic;
-use App\Models\TestQuestion;
 use App\Services\EvaluationEligibilityService;
-use App\Services\GoogleSheetsSyncService;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
 use App\Services\ModuleMaterialService;
@@ -30,19 +28,18 @@ class ModuleController extends Controller
     {
         $user = $request->user();
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
-        $preSummary = $eligibility->getPretestScoresByModule($user);
+        $preStatus = $eligibility->getPretestStatus($user);
 
-        $modules = EducationalModule::withCount('topics')->orderBy('module_number')->get()->map(function ($mod) use ($user, $posttestGate, $eligibility, $preSummary) {
-            $topicIds = $mod->topics->pluck('id');
-            $completedCount = ModuleProgress::where('user_id', $user->id)
-                ->whereIn('module_topic_id', $topicIds)
-                ->where('is_completed', true)
-                ->count();
+        $moduleModels = EducationalModule::with('topics:id,educational_module_id')
+            ->withCount('topics')
+            ->orderBy('module_number')
+            ->get();
 
-            $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $mod->module_number);
-            $hasPretest = $user->isAdmin() || $pretestScore !== null;
+        $accessMap = $eligibility->getModuleAccessMap($user, $moduleModels);
 
-            $allTopicsDone = ($completedCount >= $mod->topics_count) && $mod->topics_count > 0;
+        $modules = $moduleModels->map(function ($mod) use ($posttestGate, $preStatus, $accessMap) {
+            $access = $accessMap[$mod->id];
+            $completedCount = $access['completed_topics'];
 
             return [
                 'id' => $mod->id,
@@ -55,10 +52,14 @@ class ModuleController extends Controller
                 'total_topics' => $mod->topics_count,
                 'completed_topics' => $completedCount,
                 'progress_percentage' => $mod->topics_count > 0 ? round(($completedCount / $mod->topics_count) * 100) : 0,
-                'is_locked' => ! $hasPretest,
-                'has_pretest' => $hasPretest,
-                'pretest_score' => $pretestScore,
-                'all_topics_done' => $allTopicsDone,
+                'is_locked' => $access['is_locked'],
+                'lock_reason' => $access['lock_reason'],
+                'required_module_id' => $access['required_module_id'],
+                'required_module_number' => $access['required_module_number'],
+                'required_module_title' => $access['required_module_title'],
+                'has_pretest' => $preStatus['has_completed_pretest'],
+                'pretest_score' => $preStatus['score'],
+                'all_topics_done' => $access['is_completed'],
                 'has_posttest' => $posttestGate['has_completed_posttest'],
                 'posttest_score' => $posttestGate['latest_posttest']['total_score'] ?? null,
                 'n_gain' => $posttestGate['latest_posttest']['n_gain_score'] ?? null,
@@ -70,6 +71,7 @@ class ModuleController extends Controller
             'message' => 'Daftar modul berhasil dimuat.',
             'data' => [
                 'modules' => $modules,
+                'pretest_status' => $preStatus,
                 'posttest_gate' => $posttestGate,
             ],
         ]);
@@ -86,9 +88,8 @@ class ModuleController extends Controller
                 ->with(['quiz' => fn ($quizQuery) => $quizQuery->withCount('questions')]),
         ])->findOrFail($id);
 
-        $preSummary = $eligibility->getPretestScoresByModule($user);
-        $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
-        $hasPretest = $user->isAdmin() || $pretestScore !== null;
+        $preStatus = $eligibility->getPretestStatus($user);
+        $access = $eligibility->getModuleAccess($user, $module);
 
         $completedTopicIds = ModuleProgress::where('user_id', $user->id)
             ->whereIn('module_topic_id', $module->topics->pluck('id'))
@@ -96,11 +97,12 @@ class ModuleController extends Controller
             ->pluck('module_topic_id')
             ->toArray();
 
-        $topics = $module->topics->map(function ($tp) use ($completedTopicIds, $hasPretest, $module) {
+        $topics = $module->topics->map(function ($tp) use ($completedTopicIds, $access, $module) {
             return [
                 'id' => $tp->id,
                 'topic_code' => $tp->topic_code,
                 'title' => $tp->title,
+                'order_index' => $tp->order_index,
                 'has_video' => (bool) $tp->youtube_video_id,
                 'youtube_video_id' => $tp->youtube_video_id,
                 'material_description' => $tp->material_description,
@@ -113,7 +115,7 @@ class ModuleController extends Controller
                     'total_questions' => $tp->quiz->questions_count,
                 ] : null,
                 'is_completed' => in_array($tp->id, $completedTopicIds),
-                'is_locked' => ! $hasPretest,
+                'is_locked' => $access['is_locked'],
             ];
         });
 
@@ -132,10 +134,15 @@ class ModuleController extends Controller
                     'description' => $module->description,
                     'banner_image' => url("/api/v1/modules/{$module->id}/banner"),
                     'estimated_time' => $module->estimated_time,
-                    'pretest_score' => $pretestScore,
+                    'pretest_score' => $preStatus['score'],
                 ],
-                'is_locked' => ! $hasPretest,
-                'has_pretest' => $hasPretest,
+                'is_locked' => $access['is_locked'],
+                'lock_reason' => $access['lock_reason'],
+                'required_module_id' => $access['required_module_id'],
+                'required_module_number' => $access['required_module_number'],
+                'required_module_title' => $access['required_module_title'],
+                'has_pretest' => $preStatus['has_completed_pretest'],
+                'pretest_status' => $preStatus,
                 'all_topics_done' => $allTopicsDone,
                 'posttest_gate' => $posttestGate,
                 'topics' => $topics,
@@ -144,119 +151,32 @@ class ModuleController extends Controller
     }
 
     /**
-     * Soal Pre-Test Khusus Modul
+     * Endpoint lama Pre-Test per modul (Digantikan oleh /api/v1/pretest terpadu 1x di awal)
      */
-    public function getPretestQuestions($moduleId)
+    public function getPretestQuestions(Request $request, $moduleId, EvaluationEligibilityService $eligibility): JsonResponse
     {
-        $module = EducationalModule::findOrFail($moduleId);
-        $questions = TestQuestion::preTest()->where('module_target', $module->module_number)->get()->map(function (TestQuestion $q): array {
-            return [
-                'id' => $q->id,
-                'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
-                'module_target' => $q->module_target,
-                'question_text' => $q->question_text,
-                'options' => $q->publicOptions(),
-            ];
-        });
-
-        if ($questions->isEmpty()) {
-            $questions = TestQuestion::preTest()->get()->map(function (TestQuestion $q): array {
-                return [
-                    'id' => $q->id,
-                    'answer_format' => $q->answer_format ?? TestQuestion::FORMAT_MULTIPLE_CHOICE,
-                    'module_target' => $q->module_target,
-                    'question_text' => $q->question_text,
-                    'options' => $q->publicOptions(),
-                ];
-            });
-        }
-
         return response()->json([
-            'success' => true,
-            'message' => 'Soal Pre-Test Modul '.$module->module_number.' berhasil dimuat.',
+            'success' => false,
+            'reason' => 'moved_to_global_pretest',
+            'message' => 'Pre-Test kini dikerjakan satu kali di awal sebelum Modul 1 melalui endpoint /api/v1/pretest.',
+            'redirect_endpoint' => '/api/v1/pretest',
             'data' => [
-                'module_id' => $module->id,
-                'module_number' => $module->module_number,
-                'module_title' => $module->title,
-                'total_questions' => $questions->count(),
-                'questions' => $questions,
+                'pretest_status' => $eligibility->getPretestStatus($request->user()),
             ],
-        ]);
+        ], 410);
     }
 
-    /**
-     * Submit Jawaban Pre-Test Modul
-     */
-    public function submitPretest(Request $request, $moduleId)
+    public function submitPretest(Request $request, $moduleId, EvaluationEligibilityService $eligibility): JsonResponse
     {
-        $user = $request->user();
-        $module = EducationalModule::findOrFail($moduleId);
-        $questions = TestQuestion::preTest()->where('module_target', $module->module_number)->get();
-
-        if ($questions->isEmpty()) {
-            $questions = TestQuestion::preTest()->get();
-        }
-
-        $validator = Validator::make($request->all(), [
-            'answers' => 'required|array',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Format jawaban tidak valid.',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $answers = $request->input('answers'); // { "1": "A", "2": "B" }
-        $rawAnswers = [];
-        $totalRatio = 0.0;
-        $correctCount = 0;
-
-        foreach ($questions as $q) {
-            $rawVal = $answers[$q->id] ?? null;
-            $userAns = is_scalar($rawVal) ? strtoupper(trim((string) $rawVal)) : null;
-            if ($userAns !== null && $userAns !== '') {
-                $rawAnswers[$q->id] = $userAns;
-            }
-
-            $scored = $q->scoreAnswer($userAns);
-            $totalRatio += $scored['ratio'];
-            if ($scored['is_full_score']) {
-                $correctCount++;
-            }
-        }
-
-        $totalScore = count($questions) > 0 ? (int) round(($totalRatio / count($questions)) * 100) : 0;
-
-        $pretest = EvaluationResponse::create([
-            'user_id' => $user->id,
-            'type' => 'pre_test',
-            'module_number' => $module->module_number,
-            'raw_answers' => $rawAnswers !== [] ? $rawAnswers : $answers,
-            'scores_per_module' => ['Modul '.$module->module_number => $totalScore],
-            'total_score' => $totalScore,
-            'submitted_at' => now(),
-        ]);
-
-        $user->increment('points', 25);
-        $user->update(['pretest_completed' => true]);
-
-        GoogleSheetsSyncService::syncPretestSubmission($user, $pretest);
-
         return response()->json([
-            'success' => true,
-            'message' => 'Pre-Test Modul '.$module->module_number.' selesai! Akses materi telah dibuka.',
+            'success' => false,
+            'reason' => 'moved_to_global_pretest',
+            'message' => 'Gunakan endpoint POST /api/v1/pretest untuk mengerjakan Pre-Test satu kali di awal.',
+            'redirect_endpoint' => '/api/v1/pretest',
             'data' => [
-                'module_id' => $module->id,
-                'module_number' => $module->module_number,
-                'total_questions' => count($questions),
-                'correct_answers' => $correctCount,
-                'score' => $totalScore,
-                'points_earned' => 25,
+                'pretest_status' => $eligibility->getPretestStatus($request->user()),
             ],
-        ]);
+        ], 410);
     }
 
     /**
@@ -268,18 +188,8 @@ class ModuleController extends Controller
         $module = EducationalModule::findOrFail($moduleId);
         $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
 
-        // Cek Gating Pre-Test
-        $preSummary = $eligibility->getPretestScoresByModule($user);
-        $pretestScore = $eligibility->resolveModulePretestScore($preSummary, $module->module_number);
-        $hasPretest = $user->isAdmin() || $pretestScore !== null;
-
-        if (! $hasPretest) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Materi terkunci! Silakan selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu.',
-                'requires_pretest' => true,
-                'module_id' => $module->id,
-            ], 403);
+        if ($denied = $this->lockedModuleResponse($module, $eligibility->getModuleAccess($user, $module))) {
+            return $denied;
         }
 
         // Tandai materi selesai dibaca & beri poin
@@ -337,29 +247,15 @@ class ModuleController extends Controller
         Request $request,
         int $moduleId,
         int $topicId,
-        ModuleTopicPdfService $pdfService
+        ModuleTopicPdfService $pdfService,
+        EvaluationEligibilityService $eligibility,
     ) {
         $user = $request->user();
         $module = EducationalModule::findOrFail($moduleId);
         $topic = ModuleTopic::where('educational_module_id', $moduleId)->findOrFail($topicId);
 
-        if ($user->isMahasiswa()) {
-            $hasPretest = EvaluationResponse::where('user_id', $user->id)
-                ->where('type', 'pre_test')
-                ->where(function ($q) use ($module): void {
-                    $q->where('module_number', $module->module_number)
-                        ->orWhereNull('module_number');
-                })
-                ->exists();
-
-            if (! $hasPretest) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Materi terkunci! Silakan selesaikan Pre-Test Modul '.$module->module_number.' terlebih dahulu.',
-                    'requires_pretest' => true,
-                    'module_id' => $module->id,
-                ], 403);
-            }
+        if ($denied = $this->lockedModuleResponse($module, $eligibility->getModuleAccess($user, $module))) {
+            return $denied;
         }
 
         if (! $pdfService->exists($topic->pdf_path)) {
@@ -528,6 +424,67 @@ class ModuleController extends Controller
     }
 
     /**
+     * Urutkan Ulang Subbab Materi dalam Modul (Khusus Admin)
+     */
+    public function reorderTopics(
+        ReorderModuleTopicsRequest $request,
+        int $id,
+        ModuleMaterialService $materialService,
+    ): JsonResponse {
+        $module = EducationalModule::find($id);
+        if (! $module) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Modul edukasi tidak ditemukan.',
+            ], 404);
+        }
+
+        $topics = $materialService->reorderTopics($module, $request->validated('topic_ids'));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Urutan subbab Modul '.$module->module_number.' berhasil diperbarui.',
+            'data' => [
+                'module_id' => $module->id,
+                'topics' => $topics->map(fn (ModuleTopic $topic): array => [
+                    ...$this->formatTopicDetail($module, $topic),
+                    'order_index' => $topic->order_index,
+                ])->values(),
+            ],
+        ]);
+    }
+
+    /**
+     * @param  array{is_locked: bool, lock_reason: string|null, required_module_id: int|null, required_module_number: int|null}  $access
+     */
+    private function lockedModuleResponse(EducationalModule $module, array $access): ?JsonResponse
+    {
+        if (! $access['is_locked']) {
+            return null;
+        }
+
+        if ($access['lock_reason'] === 'pretest_required') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Materi terkunci! Silakan selesaikan Pre-Test awal terlebih dahulu.',
+                'requires_pretest' => true,
+                'lock_reason' => 'pretest_required',
+                'module_id' => $module->id,
+            ], 403);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Modul '.$module->module_number.' masih terkunci! Selesaikan seluruh subbab pada Modul '.$access['required_module_number'].' terlebih dahulu.',
+            'requires_previous_module' => true,
+            'lock_reason' => 'previous_module_incomplete',
+            'required_module_id' => $access['required_module_id'],
+            'required_module_number' => $access['required_module_number'],
+            'module_id' => $module->id,
+        ], 403);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function formatTopicDetail(EducationalModule $module, ModuleTopic $topic): array
@@ -538,6 +495,7 @@ class ModuleController extends Controller
             'id' => $topic->id,
             'topic_code' => $topic->topic_code,
             'title' => $topic->title,
+            'order_index' => $topic->order_index,
             'format' => $topic->hasPdf() ? 'pdf_flipbook' : 'html',
             'has_pdf' => $topic->hasPdf(),
             'pdf_url' => $topic->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$topic->id}/pdf") : null,
@@ -581,10 +539,7 @@ class ModuleController extends Controller
         $title = $module->title;
         $pdfPaths = $module->topics->pluck('pdf_path')->filter()->all();
 
-        // Bersihkan soal kuesioner Pre-Test terkait modul ini (bank soal Post-Test umum tetap dipertahankan)
-        TestQuestion::preTest()->where('module_target', $moduleNumber)->delete();
-
-        // Hapus modul (module_topics dan module_progress otomatis terhapus via foreign key cascade)
+        // Hapus modul (bank soal Pre-Test dan Post-Test umum tetap dipertahankan)
         $module->delete();
 
         foreach ($pdfPaths as $path) {

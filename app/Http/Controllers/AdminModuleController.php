@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ReorderModuleTopicsRequest;
 use App\Http\Requests\StoreModuleRequest;
 use App\Http\Requests\StoreModuleTopicQuizRequest;
 use App\Http\Requests\StoreModuleTopicRequest;
 use App\Http\Requests\UpdateModuleTopicRequest;
 use App\Models\EducationalModule;
 use App\Models\ModuleTopic;
-use App\Models\TestQuestion;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
 use App\Services\ModuleMaterialService;
@@ -61,6 +61,7 @@ class AdminModuleController extends Controller
                 'id' => $tp->id,
                 'topic_code' => $tp->topic_code,
                 'title' => $tp->title,
+                'order_index' => $tp->order_index,
                 'youtube_video_id' => $tp->youtube_video_id,
                 'material_description' => $tp->material_description,
                 'has_pdf' => $tp->hasPdf(),
@@ -162,6 +163,19 @@ class AdminModuleController extends Controller
             ->with('success', 'Subbab '.$validated['topic_code'].' berhasil ditambahkan ke Modul '.$module->module_number.'.');
     }
 
+    public function reorderTopics(
+        ReorderModuleTopicsRequest $request,
+        int $id,
+        ModuleMaterialService $materialService,
+    ): RedirectResponse {
+        $module = EducationalModule::findOrFail($id);
+
+        $materialService->reorderTopics($module, $request->validated('topic_ids'));
+
+        return redirect()->route('admin.modules.index')
+            ->with('success', 'Urutan subbab Modul '.$module->module_number.' berhasil diperbarui.');
+    }
+
     public function updateTopic(
         UpdateModuleTopicRequest $request,
         int $id,
@@ -211,7 +225,6 @@ class AdminModuleController extends Controller
         $title = $module->title;
         $pdfPaths = $module->topics->pluck('pdf_path')->filter()->all();
 
-        TestQuestion::preTest()->where('module_target', $moduleNumber)->delete();
         $module->delete();
 
         foreach ($pdfPaths as $path) {

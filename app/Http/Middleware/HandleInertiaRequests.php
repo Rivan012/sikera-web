@@ -53,6 +53,9 @@ class HandleInertiaRequests extends Middleware
                 'trivia_result' => fn () => $request->session()->get('trivia_result'),
                 'myth_result' => fn () => $request->session()->get('myth_result'),
             ],
+            'pretestStatus' => fn () => ($user && $user->isMahasiswa())
+                ? app(EvaluationEligibilityService::class)->getPretestStatus($user)
+                : null,
             'posttestGate' => fn () => ($user && $user->isMahasiswa())
                 ? app(EvaluationEligibilityService::class)->syncAllModulesCompletion($user)
                 : null,

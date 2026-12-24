@@ -1,6 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -16,7 +16,7 @@ import {
     SparklesIcon,
 } from '@/icons';
 import AppLayout from '@/layouts/AppLayout';
-import type { PosttestGate, SharedProps } from '@/types/sikera';
+import type { ModuleLockReason, PosttestGate, PretestStatus, SharedProps } from '@/types/sikera';
 import { cn } from '@/utils';
 
 interface DashboardModule {
@@ -27,7 +27,10 @@ interface DashboardModule {
     topics_count: number;
     completed_topics: number;
     has_pretest: boolean;
-    pretest_score?: number | null;
+    is_locked: boolean;
+    lock_reason: ModuleLockReason;
+    required_module_id: number | null;
+    required_module_number: number | null;
 }
 
 interface MahasiswaDashboardProps {
@@ -45,6 +48,7 @@ interface MahasiswaDashboardProps {
     } | null;
     avgPreScore: number;
     hasAnyPretest?: boolean;
+    pretestStatus: PretestStatus;
     posttestGate: PosttestGate;
 }
 
@@ -54,6 +58,7 @@ export default function Dashboard({
     latestBmi,
     avgPreScore,
     hasAnyPretest = false,
+    pretestStatus,
     posttestGate,
 }: MahasiswaDashboardProps) {
     const { auth } = usePage<SharedProps>().props;
@@ -86,8 +91,15 @@ export default function Dashboard({
                                     Selamat datang, {user?.name}
                                 </h2>
                                 <p className="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                                    Selesaikan Pre-Test pada masing-masing modul sebelum membuka subbab flipbook PDF. Setelah seluruh subbab tuntas, Post-Test akhir akan terbuka otomatis setelah jeda 3 hari.
+                                    Selesaikan Pre-Test satu kali di awal untuk membuka Modul 1. Setelah satu modul tuntas, modul berikutnya akan terbuka otomatis. Jika seluruh modul selesai, hitung mundur 3 hari menuju Post-Test akhir akan dimulai.
                                 </p>
+                                {!pretestStatus.has_completed_pretest && (
+                                    <div className="mt-3">
+                                        <Link href="/pretest" className={buttonVariants({ variant: 'default', size: 'sm' })}>
+                                            Mulai Pre-Test Awal
+                                        </Link>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="flex flex-col gap-2">
@@ -230,14 +242,15 @@ export default function Dashboard({
                                         <div className="flex flex-col gap-3">
                                             <div className="flex flex-wrap items-start justify-between gap-2">
                                                 <div className="flex flex-wrap items-center gap-1.5">
-                                                    <Badge color={isDone ? 'success' : mod.has_pretest ? 'primary' : 'warning'}>
-                                                        {isDone ? 'Modul Tuntas' : mod.has_pretest ? 'Materi Terbuka' : 'Wajib Pre-Test'}
+                                                    <Badge color={isDone ? 'success' : !mod.is_locked ? 'primary' : 'warning'}>
+                                                        {isDone
+                                                            ? 'Modul Tuntas'
+                                                            : !mod.is_locked
+                                                              ? 'Materi Terbuka'
+                                                              : mod.lock_reason === 'pretest_required'
+                                                                ? 'Wajib Pre-Test Awal'
+                                                                : `Terkunci (Modul ${mod.required_module_number})`}
                                                     </Badge>
-                                                    {mod.pretest_score !== null && mod.pretest_score !== undefined && (
-                                                        <Badge color="info" size="sm">
-                                                            Pre-Test: {mod.pretest_score}/100
-                                                        </Badge>
-                                                    )}
                                                 </div>
                                                 <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                                                     <ClockIcon className="size-3.5" />
@@ -260,7 +273,7 @@ export default function Dashboard({
                                         </div>
 
                                         <div className="flex justify-end pt-2">
-                                            {mod.has_pretest ? (
+                                            {!mod.is_locked ? (
                                                 <Link
                                                     href={`/modules/${mod.id}`}
                                                     className={buttonVariants({ variant: isDone ? 'outline' : 'default', size: 'sm' })}
@@ -277,14 +290,19 @@ export default function Dashboard({
                                                         </>
                                                     )}
                                                 </Link>
-                                            ) : (
+                                            ) : mod.lock_reason === 'pretest_required' ? (
                                                 <Link
-                                                    href={`/modules/${mod.id}/pretest`}
+                                                    href="/pretest"
                                                     className={buttonVariants({ variant: 'default', size: 'sm' })}
                                                 >
                                                     <LockIcon />
-                                                    Mulai Pre-Test Modul {mod.module_number}
+                                                    Mulai Pre-Test Awal
                                                 </Link>
+                                            ) : (
+                                                <Button type="button" variant="outline" size="sm" disabled>
+                                                    <LockIcon />
+                                                    Terkunci
+                                                </Button>
                                             )}
                                         </div>
                                     </Card>

@@ -90,7 +90,7 @@ class ModuleTopicQuizWebTest extends TestCase
         ]);
 
         $this->actingAs($student)->get(route('modules.topic', [$module->id, $topic->id]))
-            ->assertRedirect(route('modules.pretest.show', $module->id));
+            ->assertRedirect(route('pretest.show'));
 
         EvaluationResponse::create([
             'user_id' => $student->id,

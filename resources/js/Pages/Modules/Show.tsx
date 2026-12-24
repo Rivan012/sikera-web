@@ -21,20 +21,17 @@ interface ShowTopicItem {
 }
 
 interface ModuleEvaluationSummary {
-    module_pretest_score: number | null;
-    module_pretest_submitted_at: string | null;
-    avg_pretest_score: number | null;
-    completed_pretest_count: number;
+    pretest_score: number | null;
+    pretest_submitted_at: string | null;
     posttest_score: number | null;
     n_gain_score: number | null;
     effectiveness_category: string | null;
 }
 
-interface JustSubmittedPretest {
+interface NextModuleRef {
+    id: number;
     module_number: number;
-    score: number;
-    correct_count: number;
-    total_questions: number;
+    title: string;
 }
 
 interface ModuleShowProps {
@@ -51,18 +48,18 @@ interface ModuleShowProps {
     };
     topics: ShowTopicItem[];
     allTopicsDone: boolean;
+    nextModule?: NextModuleRef | null;
     posttestGate: PosttestGate;
     evaluationSummary?: ModuleEvaluationSummary;
-    justSubmittedPretest?: JustSubmittedPretest | null;
 }
 
 export default function Show({
     module,
     topics,
     allTopicsDone,
+    nextModule,
     posttestGate,
     evaluationSummary,
-    justSubmittedPretest,
 }: ModuleShowProps) {
     const doneCount = topics.filter((t) => t.is_completed).length;
     const pct = topics.length > 0 ? Math.round((doneCount / topics.length) * 100) : 0;
@@ -124,58 +121,42 @@ export default function Show({
                 </Card>
 
                 {evaluationSummary && (
-                    <Card
-                        size="sm"
-                        className={
-                            justSubmittedPretest
-                                ? 'border-emerald-300 bg-emerald-50/50 dark:border-emerald-700 dark:bg-emerald-950/30'
-                                : undefined
-                        }
-                    >
+                    <Card size="sm">
                         <CardContent className="flex flex-col gap-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-sm font-bold text-slate-900 dark:text-white">
                                     Ringkasan Nilai Pre-Test &amp; Post-Test Anda
                                 </p>
-                                {justSubmittedPretest && (
-                                    <Badge color="success" size="sm">
-                                        Nilai Pre-Test Modul {justSubmittedPretest.module_number} Tersimpan
-                                    </Badge>
-                                )}
                             </div>
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5 dark:border-teal-800 dark:bg-teal-950/40">
                                     <p className="text-xs font-semibold text-teal-800 dark:text-teal-200">
-                                        Nilai Pre-Test Modul {module.module_number}
+                                        Nilai Pre-Test Awal
                                     </p>
                                     <p className="mt-1 text-2xl font-bold tabular-nums text-teal-950 dark:text-teal-100">
-                                        {evaluationSummary.module_pretest_score !== null
-                                            ? `${evaluationSummary.module_pretest_score}/100`
+                                        {evaluationSummary.pretest_score !== null
+                                            ? `${evaluationSummary.pretest_score}/100`
                                             : 'Belum ada'}
                                     </p>
                                     <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                                        {justSubmittedPretest
-                                            ? `${justSubmittedPretest.correct_count} dari ${justSubmittedPretest.total_questions} butir skor penuh`
-                                            : evaluationSummary.module_pretest_submitted_at
-                                              ? `Dikirim ${evaluationSummary.module_pretest_submitted_at}`
-                                              : 'Belum ada pengiriman Pre-Test pada modul ini'}
+                                        {evaluationSummary.pretest_submitted_at
+                                            ? `Dikirim ${evaluationSummary.pretest_submitted_at}`
+                                            : 'Dikerjakan satu kali di awal'}
                                     </p>
                                 </div>
 
                                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-900">
                                     <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                                        Rata-rata Pre-Test
+                                        Progres Modul Ini
                                     </p>
                                     <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-                                        {evaluationSummary.avg_pretest_score !== null
-                                            ? `${evaluationSummary.avg_pretest_score}/100`
-                                            : 'Belum ada'}
+                                        {doneCount}/{topics.length}
                                     </p>
                                     <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                                        {evaluationSummary.completed_pretest_count > 0
-                                            ? `Dari ${evaluationSummary.completed_pretest_count} modul tercatat`
-                                            : 'Kerjakan Pre-Test tiap modul'}
+                                        {allTopicsDone
+                                            ? 'Seluruh subbab tuntas'
+                                            : 'Subbab selesai dibaca'}
                                     </p>
                                 </div>
 
@@ -283,10 +264,20 @@ export default function Show({
                                 )}
                             </div>
                             <Link
-                                href={posttestGate.all_modules_completed ? '/posttest' : '/modules'}
+                                href={
+                                    posttestGate.all_modules_completed
+                                        ? '/posttest'
+                                        : nextModule
+                                          ? `/modules/${nextModule.id}`
+                                          : '/modules'
+                                }
                                 className={buttonVariants({ variant: 'default', size: 'sm' })}
                             >
-                                {posttestGate.all_modules_completed ? 'Cek Post-Test Akhir' : 'Lanjut ke Modul Berikutnya'}
+                                {posttestGate.all_modules_completed
+                                    ? 'Cek Post-Test Akhir'
+                                    : nextModule
+                                      ? `Lanjut ke Modul ${nextModule.module_number}`
+                                      : 'Kembali ke Katalog Modul'}
                             </Link>
                         </CardContent>
                     </Card>
