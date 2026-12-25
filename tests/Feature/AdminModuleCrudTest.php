@@ -143,7 +143,7 @@ class AdminModuleCrudTest extends TestCase
             'explanation' => 'Penjelasan api',
         ]);
 
-        $response = $this->actingAs($this->admin)->deleteJson("/api/v1/modules/{$module->id}");
+        $response = $this->actingAs($this->admin)->deleteJson("/api/v1/admin/modules/{$module->id}");
 
         $response->assertStatus(200);
         $response->assertJson([
@@ -165,7 +165,7 @@ class AdminModuleCrudTest extends TestCase
             'estimated_time' => '10 Menit',
         ]);
 
-        $response = $this->actingAs($this->mahasiswa)->deleteJson("/api/v1/modules/{$module->id}");
+        $response = $this->actingAs($this->mahasiswa)->deleteJson("/api/v1/admin/modules/{$module->id}");
 
         $response->assertStatus(403);
         $this->assertDatabaseHas('educational_modules', ['id' => $module->id]);
@@ -302,7 +302,7 @@ class AdminModuleCrudTest extends TestCase
             true
         );
 
-        $response = $this->actingAs($this->admin)->postJson('/api/v1/modules/import', [
+        $response = $this->actingAs($this->admin)->postJson('/api/v1/admin/modules/import', [
             'excel_file' => $uploadedFile,
             'overwrite' => true,
         ]);
@@ -324,7 +324,7 @@ class AdminModuleCrudTest extends TestCase
             true
         );
 
-        $response = $this->actingAs($this->mahasiswa)->postJson('/api/v1/modules/import', [
+        $response = $this->actingAs($this->mahasiswa)->postJson('/api/v1/admin/modules/import', [
             'excel_file' => $uploadedFile,
         ]);
 

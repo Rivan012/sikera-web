@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\EducationalModule;
 use App\Models\EmergencyHotline;
+use App\Models\Rating;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -15,14 +16,21 @@ class LandingController extends Controller
         $modules = [];
         $hotlines = [];
         $totalTopicsCount = 0;
+        $ratingSummary = [
+            'total_ratings' => 0,
+            'average_rating' => null,
+        ];
         $dataLoadError = false;
 
         try {
             $moduleModels = EducationalModule::query()
                 ->select(['id', 'module_number', 'title', 'subtitle', 'description', 'estimated_time'])
                 ->with([
-                    'topics:id,educational_module_id,topic_code,title,order_index,pdf_path',
+                    'topics' => fn ($query) => $query
+                        ->select(['id', 'educational_module_id', 'topic_code', 'title', 'order_index', 'pdf_path'])
+                        ->orderBy('order_index'),
                     'topics.video:id,module_topic_id',
+                    'topics.quiz:id,module_topic_id',
                 ])
                 ->orderBy('module_number')
                 ->get();
@@ -34,6 +42,7 @@ class LandingController extends Controller
                         'code' => (string) $topic->topic_code,
                         'title' => $this->sanitizeCopy($topic->title),
                         'has_video' => $topic->hasPdf() && $topic->video !== null,
+                        'has_quiz' => $topic->hasPdf() && $topic->quiz !== null,
                         'has_pdf' => $topic->hasPdf(),
                     ];
                 }
@@ -52,27 +61,41 @@ class LandingController extends Controller
             }
 
             $hotlineModels = EmergencyHotline::query()
-                ->select(['id', 'name', 'category', 'phone_number', 'address', 'operating_hours', 'description'])
+                ->select(['id', 'name', 'category', 'phone_number', 'whatsapp_number', 'address', 'operating_hours', 'description'])
                 ->orderBy('id')
                 ->get();
 
             foreach ($hotlineModels as $hotline) {
-                $rawPhone = (string) ($hotline->phone_number ?? '');
-                $digits = preg_replace('/\D+/', '', $rawPhone) ?? '';
-                $isVerifiedPhone = $this->isVerifiedPhoneNumber($digits);
+                $isVerifiedPhone = $hotline->isVerifiedPhone();
+                $isVerifiedWhatsapp = $hotline->isVerifiedWhatsapp();
 
                 $hotlines[] = [
                     'id' => $hotline->id,
                     'name' => $this->sanitizeCopy($hotline->name),
                     'category' => $this->sanitizeCopy($hotline->category),
-                    'phone_display' => $isVerifiedPhone ? $this->sanitizeCopy($rawPhone) : null,
-                    'tel_href' => $isVerifiedPhone ? 'tel:'.$digits : null,
+                    'phone_display' => $isVerifiedPhone ? $this->sanitizeCopy($hotline->phone_number) : null,
+                    'tel_href' => $hotline->telHref(),
                     'is_verified_phone' => $isVerifiedPhone,
+                    'whatsapp_display' => $isVerifiedWhatsapp ? $this->sanitizeCopy($hotline->whatsapp_number) : null,
+                    'whatsapp_href' => $hotline->whatsappHref(),
+                    'is_verified_whatsapp' => $isVerifiedWhatsapp,
                     'address' => $this->sanitizeCopy($hotline->address),
                     'operating_hours' => $this->sanitizeCopy($hotline->operating_hours),
                     'description' => $this->sanitizeCopy($hotline->description),
                 ];
             }
+
+            $ratingAggregate = Rating::query()
+                ->selectRaw('COUNT(*) as total_ratings, AVG(rating) as average_rating')
+                ->first();
+
+            $totalRatings = (int) ($ratingAggregate?->total_ratings ?? 0);
+            $ratingSummary = [
+                'total_ratings' => $totalRatings,
+                'average_rating' => $totalRatings > 0
+                    ? round((float) $ratingAggregate->average_rating, 2)
+                    : null,
+            ];
         } catch (Throwable) {
             $dataLoadError = true;
         }
@@ -130,27 +153,11 @@ class LandingController extends Controller
             'modules' => $modules,
             'totalTopicsCount' => $totalTopicsCount,
             'hotlines' => $hotlines,
+            'ratingSummary' => $ratingSummary,
             'bloodSpectrum' => $bloodSpectrum,
             'figoVolumes' => $figoVolumes,
             'dataLoadError' => $dataLoadError,
         ]);
-    }
-
-    private function isVerifiedPhoneNumber(string $digits): bool
-    {
-        if (strlen($digits) < 7) {
-            return false;
-        }
-
-        // Seeded placeholder sequences such as 0812-7890-1234 must not render as live emergency tel links.
-        $placeholderPatterns = ['78901234', '1234567', '67894321', '000000'];
-        foreach ($placeholderPatterns as $pattern) {
-            if (str_contains($digits, $pattern)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private function sanitizeCopy(?string $text): string

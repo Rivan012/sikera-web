@@ -24,7 +24,9 @@ import {
     LogOutIcon,
     MenuTwoIcon,
     MoonIcon,
+    PhoneIcon,
     SparklesIcon,
+    StarIcon,
     SunIcon,
     TableIcon,
     UserCircleIcon,
@@ -92,6 +94,8 @@ function buildNavigation(user: AuthUser, gate: PosttestGate | null, preStatus: P
                 { key: 'admin-posttest', label: 'Kelola Post-Test', href: '/admin/posttest-questions', icon: <ClipboardCheckIcon />, match: ['/admin/posttest-questions'] },
                 { key: 'admin-evaluations', label: 'Jawaban Evaluasi', href: '/admin/evaluations', icon: <FileTextIcon />, match: ['/admin/evaluations'] },
                 { key: 'admin-sheets', label: 'Lembar Data', href: '/admin/sheets', icon: <TableIcon />, match: ['/admin/sheets'] },
+                { key: 'admin-ratings', label: 'Kelola Rating', href: '/admin/ratings', icon: <StarIcon />, match: ['/admin/ratings'] },
+                { key: 'admin-hotlines', label: 'Direktori Layanan', href: '/admin/hotlines', icon: <PhoneIcon />, match: ['/admin/hotlines'] },
             ],
         });
     } else {

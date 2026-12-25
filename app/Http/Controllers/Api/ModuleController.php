@@ -3,28 +3,21 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\ReorderModuleTopicsRequest;
-use App\Http\Requests\StoreModuleRequest;
-use App\Http\Requests\StoreModuleTopicRequest;
-use App\Http\Requests\UpdateModuleTopicRequest;
 use App\Models\EducationalModule;
 use App\Models\ModuleProgress;
 use App\Models\ModuleTopic;
 use App\Services\EvaluationEligibilityService;
 use App\Services\ModuleBannerService;
-use App\Services\ModuleExcelImportService;
-use App\Services\ModuleMaterialService;
 use App\Services\ModuleTopicPdfService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
 class ModuleController extends Controller
 {
     /**
      * Daftar Semua Modul Pembelajaran
      */
-    public function index(Request $request, EvaluationEligibilityService $eligibility)
+    public function index(Request $request, EvaluationEligibilityService $eligibility): JsonResponse
     {
         $user = $request->user();
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
@@ -80,7 +73,7 @@ class ModuleController extends Controller
     /**
      * Detail Modul & Daftar Submateri
      */
-    public function show(Request $request, $id, EvaluationEligibilityService $eligibility)
+    public function show(Request $request, $id, EvaluationEligibilityService $eligibility): JsonResponse
     {
         $user = $request->user();
         $module = EducationalModule::with([
@@ -186,9 +179,9 @@ class ModuleController extends Controller
     }
 
     /**
-     * Membaca Submateri Modul (Konten HTML & Video)
+     * Membaca Submateri Modul (Konten HTML & PDF Flipbook)
      */
-    public function readTopic(Request $request, $moduleId, $topicId, EvaluationEligibilityService $eligibility)
+    public function readTopic(Request $request, $moduleId, $topicId, EvaluationEligibilityService $eligibility): JsonResponse
     {
         $user = $request->user();
         $module = EducationalModule::findOrFail($moduleId);
@@ -198,7 +191,6 @@ class ModuleController extends Controller
             return $denied;
         }
 
-        // Tandai materi selesai dibaca & beri poin
         $progress = ModuleProgress::firstOrCreate(
             ['user_id' => $user->id, 'module_topic_id' => $topic->id],
             ['is_completed' => false]
@@ -213,7 +205,6 @@ class ModuleController extends Controller
 
         $posttestGate = $eligibility->syncAllModulesCompletion($user);
 
-        // Prev & Next navigation
         $allTopics = ModuleTopic::where('educational_module_id', $moduleId)->orderBy('order_index')->get();
         $currentIndex = $allTopics->search(fn ($t) => $t->id === $topic->id);
         $prevTopic = $currentIndex > 0 ? $allTopics[$currentIndex - 1] : null;
@@ -277,7 +268,7 @@ class ModuleController extends Controller
     /**
      * Endpoint lama Post-Test per modul (Digantikan oleh /api/v1/posttest terpadu dengan jeda 3 hari)
      */
-    public function getPosttestQuestions(Request $request, $moduleId, EvaluationEligibilityService $eligibility)
+    public function getPosttestQuestions(Request $request, $moduleId, EvaluationEligibilityService $eligibility): JsonResponse
     {
         $gate = $eligibility->syncAllModulesCompletion($request->user());
 
@@ -292,7 +283,7 @@ class ModuleController extends Controller
         ], 410);
     }
 
-    public function submitPosttest(Request $request, $moduleId, EvaluationEligibilityService $eligibility)
+    public function submitPosttest(Request $request, $moduleId, EvaluationEligibilityService $eligibility): JsonResponse
     {
         $gate = $eligibility->syncAllModulesCompletion($request->user());
 
@@ -308,155 +299,62 @@ class ModuleController extends Controller
     }
 
     /**
-     * Buat Modul Edukasi & Subbab Pertama (Khusus Admin)
+     * Endpoint API Streaming Banner Modul Edukasi (SVG / Raster dengan CORS Header)
      */
-    public function store(StoreModuleRequest $request, ModuleMaterialService $materialService): JsonResponse
+    public function getBanner(Request $request, $id, ModuleBannerService $bannerService)
     {
-        $result = $materialService->createModuleWithFirstTopic(
-            validated: $request->validated(),
-            bannerFile: $request->file('banner_file'),
-            bannerMode: (string) ($request->input('banner_mode') ?: 'auto'),
-            bannerTheme: (string) ($request->input('banner_theme') ?: 'teal'),
-        );
+        $module = EducationalModule::where('id', $id)
+            ->orWhere('module_number', $id)
+            ->first();
 
-        $module = $result['module'];
-        $topic = $result['topic'];
+        $moduleNumber = $module ? (int) $module->module_number : (int) $id;
+        $title = $module ? $module->title : "Modul {$id}";
+        $subtitle = $module ? $module->subtitle : null;
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Modul #'.$module->module_number.' ("'.$module->title.'") dan materi subbab pertama berhasil dipublikasikan.',
-            'data' => [
-                'module' => [
-                    'id' => $module->id,
-                    'module_number' => $module->module_number,
-                    'title' => $module->title,
-                    'subtitle' => $module->subtitle,
-                    'description' => $module->description,
-                    'banner_image' => url("/api/v1/modules/{$module->id}/banner"),
-                    'estimated_time' => $module->estimated_time,
-                    'pretest_score' => $pretestScore,
-                ],
-                'topic' => $this->formatTopicDetail($module, $topic),
-            ],
-        ], 201);
-    }
+        if ($module && $module->banner_image) {
+            $cleaned = ltrim($module->banner_image, '/');
+            $customPath = public_path($cleaned);
+            if (file_exists($customPath) && is_file($customPath)) {
+                $ext = strtolower(pathinfo($customPath, PATHINFO_EXTENSION));
+                $mimeTypes = [
+                    'jpg' => 'image/jpeg',
+                    'jpeg' => 'image/jpeg',
+                    'png' => 'image/png',
+                    'svg' => 'image/svg+xml',
+                ];
+                $mime = $mimeTypes[$ext] ?? (mime_content_type($customPath) ?: 'application/octet-stream');
 
-    /**
-     * Tambah Subbab Materi ke Modul (Khusus Admin)
-     */
-    public function storeTopic(StoreModuleTopicRequest $request, int $id, ModuleMaterialService $materialService): JsonResponse
-    {
-        $module = EducationalModule::find($id);
-        if (! $module) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Modul edukasi tidak ditemukan.',
-            ], 404);
+                return response()->file($customPath, [
+                    'Content-Type' => $mime,
+                    'Access-Control-Allow-Origin' => '*',
+                    'Access-Control-Allow-Methods' => 'GET, OPTIONS',
+                    'Access-Control-Allow-Headers' => '*',
+                    'Cache-Control' => 'public, max-age=86400',
+                ]);
+            }
         }
 
-        $topic = $materialService->createTopic($module, $request->validated());
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Subbab '.$topic->topic_code.' berhasil ditambahkan ke Modul '.$module->module_number.'.',
-            'data' => [
-                'module_id' => $module->id,
-                'topic' => $this->formatTopicDetail($module, $topic),
-            ],
-        ], 201);
-    }
-
-    /**
-     * Perbarui Subbab Materi & Deskripsi Materi (Khusus Admin)
-     */
-    public function updateTopic(
-        UpdateModuleTopicRequest $request,
-        int $id,
-        int $topicId,
-        ModuleMaterialService $materialService,
-    ): JsonResponse {
-        $module = EducationalModule::find($id);
-        if (! $module) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Modul edukasi tidak ditemukan.',
-            ], 404);
+        $defaultSvg = public_path("images/banners/banner-module-{$moduleNumber}.svg");
+        if (file_exists($defaultSvg) && is_file($defaultSvg)) {
+            return response()->file($defaultSvg, [
+                'Content-Type' => 'image/svg+xml',
+                'Access-Control-Allow-Origin' => '*',
+                'Access-Control-Allow-Methods' => 'GET, OPTIONS',
+                'Access-Control-Allow-Headers' => '*',
+                'Cache-Control' => 'public, max-age=86400',
+            ]);
         }
 
-        $topic = $materialService->updateTopic(
-            topicId: $topicId,
-            validated: $request->validated(),
-            moduleId: $module->id,
-            isPartial: $request->isMethod('PATCH'),
-        );
+        $themeMap = [1 => 'teal', 2 => 'amber', 3 => 'rose', 4 => 'indigo'];
+        $theme = $themeMap[$moduleNumber] ?? 'teal';
+        $svg = $bannerService->generateSvgString($moduleNumber, $title, $subtitle, $theme);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil diperbarui.',
-            'data' => [
-                'module_id' => $module->id,
-                'topic' => $this->formatTopicDetail($module, $topic),
-            ],
-        ]);
-    }
-
-    /**
-     * Hapus Subbab Materi (Khusus Admin)
-     */
-    public function destroyTopic(Request $request, int $id, int $topicId, ModuleMaterialService $materialService): JsonResponse
-    {
-        $user = $request->user();
-        if (! $user || ! $user->isAdmin()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Hanya admin yang memiliki hak akses untuk menghapus subbab materi.',
-            ], 403);
-        }
-
-        $module = EducationalModule::find($id);
-        if (! $module) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Modul edukasi tidak ditemukan.',
-            ], 404);
-        }
-
-        $topic = $materialService->deleteTopic($topicId, $module->id);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Subbab '.$topic->topic_code.' ("'.$topic->title.'") berhasil dihapus.',
-        ]);
-    }
-
-    /**
-     * Urutkan Ulang Subbab Materi dalam Modul (Khusus Admin)
-     */
-    public function reorderTopics(
-        ReorderModuleTopicsRequest $request,
-        int $id,
-        ModuleMaterialService $materialService,
-    ): JsonResponse {
-        $module = EducationalModule::find($id);
-        if (! $module) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Modul edukasi tidak ditemukan.',
-            ], 404);
-        }
-
-        $topics = $materialService->reorderTopics($module, $request->validated('topic_ids'));
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Urutan subbab Modul '.$module->module_number.' berhasil diperbarui.',
-            'data' => [
-                'module_id' => $module->id,
-                'topics' => $topics->map(fn (ModuleTopic $topic): array => [
-                    ...$this->formatTopicDetail($module, $topic),
-                    'order_index' => $topic->order_index,
-                ])->values(),
-            ],
+        return response($svg, 200, [
+            'Content-Type' => 'image/svg+xml',
+            'Access-Control-Allow-Origin' => '*',
+            'Access-Control-Allow-Methods' => 'GET, OPTIONS',
+            'Access-Control-Allow-Headers' => '*',
+            'Cache-Control' => 'public, max-age=86400',
         ]);
     }
 
@@ -522,157 +420,5 @@ class ModuleController extends Controller
                 'total_questions' => $topic->quiz->questions_count,
             ] : null,
         ];
-    }
-
-    /**
-     * Hapus Modul Edukasi (Khusus Admin)
-     */
-    public function destroy(Request $request, $id, ModuleTopicPdfService $pdfService)
-    {
-        $user = $request->user();
-
-        if (! $user || ! $user->isAdmin()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Hanya admin yang memiliki hak akses untuk menghapus modul edukasi.',
-            ], 403);
-        }
-
-        $module = EducationalModule::with('topics:id,educational_module_id,pdf_path')->find($id);
-
-        if (! $module) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Modul edukasi tidak ditemukan.',
-            ], 404);
-        }
-
-        $moduleNumber = $module->module_number;
-        $title = $module->title;
-        $pdfPaths = $module->topics->pluck('pdf_path')->filter()->all();
-
-        // Hapus modul (bank soal Pre-Test dan Post-Test umum tetap dipertahankan)
-        $module->delete();
-
-        foreach ($pdfPaths as $path) {
-            $pdfService->delete($path);
-        }
-
-        return response()->json([
-            'success' => true,
-            'message' => "Modul #{$moduleNumber} (\"{$title}\") beserta seluruh submateri berhasil dihapus.",
-        ]);
-    }
-
-    /**
-     * Unggah & Import Modul Edukasi via Excel (Khusus Admin)
-     */
-    public function importExcel(Request $request, ModuleExcelImportService $importService)
-    {
-        $user = $request->user();
-
-        if (! $user || ! $user->isAdmin()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Hanya admin yang memiliki hak akses untuk mengimpor modul edukasi.',
-            ], 403);
-        }
-
-        $validator = Validator::make($request->all(), [
-            'excel_file' => ['required', 'file', 'mimes:xlsx,xls', 'max:15360'],
-            'overwrite' => ['nullable'],
-        ], [
-            'excel_file.required' => 'Pilih file Excel (.xlsx) terlebih dahulu.',
-            'excel_file.file' => 'Berkas yang diunggah tidak valid.',
-            'excel_file.mimes' => 'File harus berformat Excel (.xlsx atau .xls).',
-            'excel_file.max' => 'Ukuran file Excel maksimal 15 MB.',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validasi file gagal.',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        try {
-            $overwrite = $request->has('overwrite') ? filter_var($request->input('overwrite'), FILTER_VALIDATE_BOOLEAN) : true;
-            $result = $importService->import($request->file('excel_file')->getRealPath(), $overwrite);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'File Excel modul edukasi berhasil diimpor.',
-                'data' => $result,
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal mengimpor file Excel: '.$e->getMessage(),
-            ], 400);
-        }
-    }
-
-    /**
-     * Endpoint API Streaming Banner Modul Edukasi (SVG / Raster dengan CORS Header)
-     */
-    public function getBanner(Request $request, $id, ModuleBannerService $bannerService)
-    {
-        $module = EducationalModule::where('id', $id)
-            ->orWhere('module_number', $id)
-            ->first();
-
-        $moduleNumber = $module ? (int) $module->module_number : (int) $id;
-        $title = $module ? $module->title : "Modul {$id}";
-        $subtitle = $module ? $module->subtitle : null;
-
-        // 1. Cek file custom jika tersimpan di database
-        if ($module && $module->banner_image) {
-            $cleaned = ltrim($module->banner_image, '/');
-            $customPath = public_path($cleaned);
-            if (file_exists($customPath) && is_file($customPath)) {
-                $ext = strtolower(pathinfo($customPath, PATHINFO_EXTENSION));
-                $mimeTypes = [
-                    'jpg' => 'image/jpeg',
-                    'jpeg' => 'image/jpeg',
-                    'png' => 'image/png',
-                    'svg' => 'image/svg+xml',
-                ];
-                $mime = $mimeTypes[$ext] ?? (mime_content_type($customPath) ?: 'application/octet-stream');
-
-                return response()->file($customPath, [
-                    'Content-Type' => $mime,
-                    'Access-Control-Allow-Origin' => '*',
-                    'Access-Control-Allow-Methods' => 'GET, OPTIONS',
-                    'Access-Control-Allow-Headers' => '*',
-                    'Cache-Control' => 'public, max-age=86400',
-                ]);
-            }
-        }
-
-        // 2. Cek file banner bawaan di public/images/banners/banner-module-X.svg
-        $defaultSvg = public_path("images/banners/banner-module-{$moduleNumber}.svg");
-        if (file_exists($defaultSvg) && is_file($defaultSvg)) {
-            return response()->file($defaultSvg, [
-                'Content-Type' => 'image/svg+xml',
-                'Access-Control-Allow-Origin' => '*',
-                'Access-Control-Allow-Methods' => 'GET, OPTIONS',
-                'Access-Control-Allow-Headers' => '*',
-                'Cache-Control' => 'public, max-age=86400',
-            ]);
-        }
-
-        // 3. Fallback generate SVG secara dinamis melalui ModuleBannerService
-        $themeMap = [1 => 'teal', 2 => 'amber', 3 => 'rose', 4 => 'indigo'];
-        $theme = $themeMap[$moduleNumber] ?? 'teal';
-        $svg = $bannerService->generateSvgString($moduleNumber, $title, $subtitle, $theme);
-
-        return response($svg, 200, [
-            'Content-Type' => 'image/svg+xml',
-            'Access-Control-Allow-Origin' => '*',
-            'Access-Control-Allow-Methods' => 'GET, OPTIONS',
-            'Access-Control-Allow-Headers' => '*',
-            'Cache-Control' => 'public, max-age=86400',
-        ]);
     }
 }

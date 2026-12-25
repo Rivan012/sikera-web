@@ -1,11 +1,20 @@
 <?php
 
+use App\Http\Controllers\Api\AdminDashboardApiController;
+use App\Http\Controllers\Api\AdminEvaluationApiController;
+use App\Http\Controllers\Api\AdminHotlineApiController;
+use App\Http\Controllers\Api\AdminModuleApiController;
+use App\Http\Controllers\Api\AdminPosterApiController;
+use App\Http\Controllers\Api\AdminRatingApiController;
+use App\Http\Controllers\Api\AdminSheetApiController;
 use App\Http\Controllers\Api\AdminTestQuestionApiController;
+use App\Http\Controllers\Api\AdminUserApiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CaseAndForumController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EvaluationApiController;
 use App\Http\Controllers\Api\GamificationController;
+use App\Http\Controllers\Api\HotlineController;
 use App\Http\Controllers\Api\ModuleController;
 use App\Http\Controllers\Api\ModuleTopicQuizController;
 use App\Http\Controllers\Api\ModuleTopicVideoController;
@@ -49,6 +58,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/modules/{id}/banner', [ModuleController::class, 'getBanner']);
     Route::get('/modules/{id}/banner.svg', [ModuleController::class, 'getBanner']);
 
+    // 3.2 Direktori Layanan Publik (Sinkron dengan Landing Page)
+    Route::get('/hotlines', [HotlineController::class, 'index']);
+
     // 4. Endpoint Terproteksi (Bearer Token Sanctum)
     Route::middleware(['auth:sanctum', 'can:use-active-account'])->group(function () {
 
@@ -63,19 +75,13 @@ Route::prefix('v1')->group(function () {
         // 4.2 Beranda / Dashboard Mobile
         Route::get('/dashboard', [DashboardController::class, 'index']);
 
-        // 4.3 Modul Edukasi & Pre-Test Per Modul
+        // 4.3 Modul Edukasi & Materi Mahasiswa
         Route::prefix('modules')->group(function () {
             Route::get('/', [ModuleController::class, 'index']);
-            Route::post('/', [ModuleController::class, 'store']);
-            Route::post('/import', [ModuleController::class, 'importExcel']);
             Route::get('/{id}', [ModuleController::class, 'show']);
-            Route::delete('/{id}', [ModuleController::class, 'destroy']);
             Route::get('/{id}/pretest', [ModuleController::class, 'getPretestQuestions']);
             Route::post('/{id}/pretest', [ModuleController::class, 'submitPretest']);
-            Route::post('/{id}/topics', [ModuleController::class, 'storeTopic']);
             Route::get('/{id}/topic/{topicId}', [ModuleController::class, 'readTopic']);
-            Route::match(['put', 'patch'], '/{id}/topic/{topicId}', [ModuleController::class, 'updateTopic']);
-            Route::delete('/{id}/topic/{topicId}', [ModuleController::class, 'destroyTopic']);
             Route::get('/{id}/topic/{topicId}/pdf', [ModuleController::class, 'streamTopicPdf']);
             Route::get('/{id}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'showForStudent']);
             Route::post('/{id}/topic/{topicId}/quiz/attempts', [ModuleTopicQuizController::class, 'submitAttempt']);
@@ -96,31 +102,6 @@ Route::prefix('v1')->group(function () {
             Route::get('/status', [EvaluationApiController::class, 'status']);
             Route::get('/', [EvaluationApiController::class, 'getQuestions']);
             Route::post('/', [EvaluationApiController::class, 'submit']);
-        });
-
-        // 4.3c Pengelolaan Soal Pre-Test & Post-Test (Bank Umum, Khusus Admin) & Urutan Subbab
-        Route::prefix('admin')->group(function () {
-            Route::put('/modules/{id}/topics/reorder', [ModuleController::class, 'reorderTopics']);
-            Route::get('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'showForAdmin']);
-            Route::put('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'saveForAdmin']);
-            Route::delete('/modules/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'destroyForAdmin']);
-            Route::get('/modules/{moduleId}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'showForAdmin']);
-            Route::put('/modules/{moduleId}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'saveForAdmin']);
-            Route::delete('/modules/{moduleId}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'destroyForAdmin']);
-
-            Route::get('/pretest-questions/template', [AdminTestQuestionApiController::class, 'downloadPretestTemplate']);
-            Route::post('/pretest-questions/import', [AdminTestQuestionApiController::class, 'importPretest']);
-            Route::get('/pretest-questions', [AdminTestQuestionApiController::class, 'indexPretest']);
-            Route::post('/pretest-questions', [AdminTestQuestionApiController::class, 'storePretest']);
-            Route::put('/pretest-questions/{id}', [AdminTestQuestionApiController::class, 'updatePretest']);
-            Route::delete('/pretest-questions/{id}', [AdminTestQuestionApiController::class, 'destroyPretest']);
-
-            Route::get('/posttest-questions/template', [AdminTestQuestionApiController::class, 'downloadPosttestTemplate']);
-            Route::post('/posttest-questions/import', [AdminTestQuestionApiController::class, 'importPosttest']);
-            Route::get('/posttest-questions', [AdminTestQuestionApiController::class, 'indexPosttest']);
-            Route::post('/posttest-questions', [AdminTestQuestionApiController::class, 'storePosttest']);
-            Route::put('/posttest-questions/{id}', [AdminTestQuestionApiController::class, 'updatePosttest']);
-            Route::delete('/posttest-questions/{id}', [AdminTestQuestionApiController::class, 'destroyPosttest']);
         });
 
         // 4.4 Self-Care Tools (Period Tracker, IMT, Prediksi Menstruasi)
@@ -159,5 +140,102 @@ Route::prefix('v1')->group(function () {
 
         // 4.8 Rating Aplikasi (1 rating per pengguna, rentang 1-5)
         Route::post('/rating', [RatingController::class, 'store']);
+
+        // 5. Endpoint Khusus Admin (/api/v1/admin/*)
+        Route::prefix('admin')->middleware('can:access-admin')->group(function () {
+            // 5.1 Dashboard Ringkasan Admin
+            Route::get('/dashboard', [AdminDashboardApiController::class, 'index']);
+
+            // 5.2 Manajemen Pengguna (CRUD)
+            Route::prefix('users')->group(function () {
+                Route::get('/', [AdminUserApiController::class, 'index']);
+                Route::post('/', [AdminUserApiController::class, 'store']);
+                Route::get('/{user}', [AdminUserApiController::class, 'show'])->whereNumber('user');
+                Route::match(['put', 'patch'], '/{user}', [AdminUserApiController::class, 'update'])->whereNumber('user');
+                Route::delete('/{user}', [AdminUserApiController::class, 'destroy'])->whereNumber('user');
+            });
+
+            // 5.3 Manajemen Modul Edukasi, Subbab PDF, Banner, Kuis, & Video
+            Route::prefix('modules')->group(function () {
+                Route::get('/', [AdminModuleApiController::class, 'index']);
+                Route::get('/template', [AdminModuleApiController::class, 'downloadTemplate']);
+                Route::get('/preview-banner', [AdminModuleApiController::class, 'previewBannerSvg']);
+                Route::post('/import', [AdminModuleApiController::class, 'importExcel']);
+                Route::post('/', [AdminModuleApiController::class, 'store']);
+                Route::get('/{id}', [AdminModuleApiController::class, 'show'])->whereNumber('id');
+                Route::delete('/{id}', [AdminModuleApiController::class, 'destroy'])->whereNumber('id');
+                Route::post('/{id}/banner', [AdminModuleApiController::class, 'updateBanner'])->whereNumber('id');
+                Route::put('/{id}/topics/reorder', [AdminModuleApiController::class, 'reorderTopics'])->whereNumber('id');
+                Route::post('/{id}/topics', [AdminModuleApiController::class, 'storeTopic'])->whereNumber('id');
+                Route::match(['put', 'patch'], '/{id}/topic/{topicId}', [AdminModuleApiController::class, 'updateTopic'])
+                    ->whereNumber(['id', 'topicId']);
+                Route::delete('/{id}/topic/{topicId}', [AdminModuleApiController::class, 'destroyTopic'])
+                    ->whereNumber(['id', 'topicId']);
+                Route::get('/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'showForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::put('/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'saveForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::delete('/{moduleId}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'destroyForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::get('/{moduleId}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'showForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::put('/{moduleId}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'saveForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::delete('/{moduleId}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'destroyForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+            });
+
+            // 5.4 Manajemen Bank Soal Pre-Test & Post-Test (Bank Umum)
+            Route::get('/pretest-questions/template', [AdminTestQuestionApiController::class, 'downloadPretestTemplate']);
+            Route::post('/pretest-questions/import', [AdminTestQuestionApiController::class, 'importPretest']);
+            Route::get('/pretest-questions', [AdminTestQuestionApiController::class, 'indexPretest']);
+            Route::post('/pretest-questions', [AdminTestQuestionApiController::class, 'storePretest']);
+            Route::put('/pretest-questions/{id}', [AdminTestQuestionApiController::class, 'updatePretest'])->whereNumber('id');
+            Route::delete('/pretest-questions/{id}', [AdminTestQuestionApiController::class, 'destroyPretest'])->whereNumber('id');
+
+            Route::get('/posttest-questions/template', [AdminTestQuestionApiController::class, 'downloadPosttestTemplate']);
+            Route::post('/posttest-questions/import', [AdminTestQuestionApiController::class, 'importPosttest']);
+            Route::get('/posttest-questions', [AdminTestQuestionApiController::class, 'indexPosttest']);
+            Route::post('/posttest-questions', [AdminTestQuestionApiController::class, 'storePosttest']);
+            Route::put('/posttest-questions/{id}', [AdminTestQuestionApiController::class, 'updatePosttest'])->whereNumber('id');
+            Route::delete('/posttest-questions/{id}', [AdminTestQuestionApiController::class, 'destroyPosttest'])->whereNumber('id');
+
+            // 5.5 Manajemen Poster Visual Kaspro
+            Route::prefix('posters')->group(function () {
+                Route::get('/', [AdminPosterApiController::class, 'index']);
+                Route::post('/', [AdminPosterApiController::class, 'store']);
+                Route::get('/{poster}', [AdminPosterApiController::class, 'show'])->whereNumber('poster');
+                Route::match(['put', 'patch'], '/{poster}', [AdminPosterApiController::class, 'update'])->whereNumber('poster');
+                Route::delete('/{poster}', [AdminPosterApiController::class, 'destroy'])->whereNumber('poster');
+            });
+
+            // 5.6 Analisis & Lembar Jawaban Evaluasi + Export Excel
+            Route::prefix('evaluations')->group(function () {
+                Route::get('/export', [AdminEvaluationApiController::class, 'exportExcel']);
+                Route::get('/', [AdminEvaluationApiController::class, 'index']);
+                Route::get('/{id}', [AdminEvaluationApiController::class, 'show'])->whereNumber('id');
+            });
+
+            // 5.7 Lembar Data Google Sheets & Sync Logs
+            Route::get('/sheets', [AdminSheetApiController::class, 'index']);
+
+            // 5.8 Manajemen Rating Aplikasi
+            Route::prefix('ratings')->group(function () {
+                Route::get('/', [AdminRatingApiController::class, 'index']);
+                Route::post('/', [AdminRatingApiController::class, 'store']);
+                Route::get('/{rating}', [AdminRatingApiController::class, 'show'])->whereNumber('rating');
+                Route::match(['put', 'patch'], '/{rating}', [AdminRatingApiController::class, 'update'])->whereNumber('rating');
+                Route::delete('/{rating}', [AdminRatingApiController::class, 'destroy'])->whereNumber('rating');
+            });
+
+            // 5.9 Manajemen Direktori Layanan (Landing Page)
+            Route::prefix('hotlines')->group(function () {
+                Route::get('/', [AdminHotlineApiController::class, 'index']);
+                Route::post('/', [AdminHotlineApiController::class, 'store']);
+                Route::get('/{hotline}', [AdminHotlineApiController::class, 'show'])->whereNumber('hotline');
+                Route::match(['put', 'patch'], '/{hotline}', [AdminHotlineApiController::class, 'update'])->whereNumber('hotline');
+                Route::delete('/{hotline}', [AdminHotlineApiController::class, 'destroy'])->whereNumber('hotline');
+            });
+        });
     });
 });

@@ -114,7 +114,7 @@ class ModuleMaterialUploadTest extends TestCase
 
         $this->app['auth']->forgetGuards();
 
-        $this->withToken($adminToken)->patchJson("/api/v1/modules/{$module->id}/topic/{$topic->id}", [
+        $this->withToken($adminToken)->patchJson("/api/v1/admin/modules/{$module->id}/topic/{$topic->id}", [
             'title' => 'Materi PDF API PATCH',
             'youtube_video_id' => 'https://youtu.be/v3F4QW_h32M',
         ])->assertOk()
@@ -141,13 +141,13 @@ class ModuleMaterialUploadTest extends TestCase
             'estimated_time' => '10 Menit',
         ]);
 
-        $this->postJson("/api/v1/modules/{$module->id}/topics", [
+        $this->postJson("/api/v1/admin/modules/{$module->id}/topics", [
             'topic_code' => '904.1',
             'title' => 'Subbab Unauth',
             'pdf_file' => $this->fakePdf('unauth.pdf'),
         ])->assertUnauthorized();
 
-        $this->withToken($studentToken)->postJson("/api/v1/modules/{$module->id}/topics", [
+        $this->withToken($studentToken)->postJson("/api/v1/admin/modules/{$module->id}/topics", [
             'topic_code' => '904.1',
             'title' => 'Subbab Mahasiswa',
             'pdf_file' => $this->fakePdf('mhs.pdf'),
@@ -155,7 +155,7 @@ class ModuleMaterialUploadTest extends TestCase
 
         $this->app['auth']->forgetGuards();
 
-        $this->withToken($adminToken)->postJson("/api/v1/modules/{$module->id}/topics", [
+        $this->withToken($adminToken)->postJson("/api/v1/admin/modules/{$module->id}/topics", [
             'topic_code' => '904.1',
             'title' => 'Subbab Tanpa PDF',
             'material_type' => 'video',
@@ -163,7 +163,7 @@ class ModuleMaterialUploadTest extends TestCase
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('pdf_file');
 
-        $storeResponse = $this->withToken($adminToken)->postJson("/api/v1/modules/{$module->id}/topics", [
+        $storeResponse = $this->withToken($adminToken)->postJson("/api/v1/admin/modules/{$module->id}/topics", [
             'topic_code' => '904.1',
             'title' => 'Subbab PDF Valid',
             'pdf_file' => $this->fakePdf('valid.pdf'),
@@ -181,7 +181,7 @@ class ModuleMaterialUploadTest extends TestCase
             'estimated_time' => '10 Menit',
         ]);
 
-        $this->withToken($adminToken)->patchJson("/api/v1/modules/{$otherModule->id}/topic/{$topicId}", [
+        $this->withToken($adminToken)->patchJson("/api/v1/admin/modules/{$otherModule->id}/topic/{$topicId}", [
             'title' => 'Salah Modul',
         ])->assertNotFound();
     }

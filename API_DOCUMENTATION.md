@@ -2,6 +2,8 @@
 
 Base URL: `http://localhost:8000/api/v1` atau `http://10.0.2.2:8000/api/v1` (Android Emulator)
 
+> **Catatan Perubahan Terbaru (`2026-12-24`)**: Lihat [API_CHANGES.md](API_CHANGES.md) untuk rincian lengkap *breaking changes*, daftar endpoint baru (`/api/v1/pretest`, `/api/v1/modules/{id}/topic/{topicId}/video`, `/api/v1/admin/modules/{id}/topics/reorder`, `/api/v1/rating`), serta panduan migrasi dari versi sebelumnya.
+
 Semua request yang memerlukan autentikasi wajib menyertakan header:
 ```http
 Authorization: Bearer <TOKEN>
@@ -97,7 +99,7 @@ Content-Type: application/json
 ## 2. Beranda & Menu Utama (`/api/v1/dashboard`)
 
 - **Method & URL**: `GET /api/v1/dashboard` *(Auth Required)*
-- **Deskripsi**: Mengambil seluruh ringkasan data beranda (profil ringkas, status modul beserta Pre-Test per modul, status gerbang Post-Test terpadu 3 hari, poster unggulan, dan data haid/IMT terakhir).
+- **Deskripsi**: Mengambil seluruh ringkasan data beranda (profil ringkas, daftar modul beserta status kunci berurutan, `pretest_status` terpadu 1x, `posttest_gate` terpadu dengan jeda 3 hari, poster unggulan, dan data haid/IMT terakhir).
 - **Response `200 OK`**:
   ```json
   {
@@ -110,14 +112,31 @@ Content-Type: application/json
           "module_number": 1,
           "title": "Anatomi, Fisiologi, & Higienitas Reproduksi",
           "banner_image": "http://localhost:8000/api/v1/modules/1/banner",
+          "estimated_time": "15 Menit",
           "total_topics": 4,
           "completed_topics": 2,
           "progress_percentage": 50,
+          "is_locked": false,
+          "lock_reason": null,
+          "required_module_id": null,
+          "required_module_number": null,
           "has_pretest": true,
+          "pretest_score": 80,
           "has_posttest": false,
+          "posttest_score": null,
           "n_gain": null
         }
       ],
+      "pretest_status": {
+        "state": "completed",
+        "has_completed_pretest": true,
+        "has_submitted_pretest": true,
+        "is_pretest_unlocked": false,
+        "score": 80,
+        "submitted_at": "2026-12-24T09:00:00+07:00",
+        "submitted_at_label": "24 Dec 2026, 09:00",
+        "total_questions": 10
+      },
       "posttest_gate": {
         "state": "locked_incomplete",
         "total_modules": 4,
@@ -145,41 +164,39 @@ Content-Type: application/json
 
 ---
 
-## 3. Modul Edukasi, Flipbook PDF, & Evaluasi (`/api/v1/modules` & `/api/v1/posttest`)
+## 3. Modul Edukasi, Flipbook PDF, & Evaluasi (`/api/v1/pretest`, `/api/v1/modules`, & `/api/v1/posttest`)
 
-Alur evaluasi SIKERA mengikuti protokol bertahap:
-1. **Pre-Test per Modul**: Dikerjakan tepat sebelum membuka daftar submateri dan flipbook PDF modul terkait.
-2. **Penyelesaian Seluruh Submateri**: Ketika seluruh subbab di semua modul aktif selesai dibaca, sistem mencatat timestamp `all_modules_completed_at`.
-3. **Post-Test Terpadu (Jeda 3 Hari / 72 Jam)**: Satu Post-Test umum (`module_target = null`) terbuka otomatis pada `all_modules_completed_at + 3 hari`. Skor N-Gain dihitung dari perbandingan skor total rata-rata Pre-Test seluruh modul terhadap skor total Post-Test, dan token autentikasi tetap aktif setelah pengiriman.
+Alur evaluasi dan pembelajaran SIKERA mengikuti protokol bertahap berurutan:
+1. **Pre-Test Awal Terpadu (1x Saja)**: Dikerjakan satu kali di awal sebelum Modul 1 terbuka menggunakan bank soal umum (`module_target = null`).
+2. **Pembelajaran Modul Berurutan**: Setelah Pre-Test selesai, Modul 1 terbuka (Modul 2 terkunci dengan `lock_reason = "previous_module_incomplete"`). Modul berikutnya terbuka berurutan setelah seluruh subbab pada modul sebelumnya selesai dibaca. Modul tanpa subbab tidak memblokir modul berikutnya.
+3. **Post-Test Terpadu (Jeda 3 Hari / 72 Jam, 1x Saja)**: Ketika seluruh subbab di semua modul aktif selesai dibaca, sistem mencatat timestamp `all_modules_completed_at`. Post-Test terbuka otomatis pada `all_modules_completed_at + 3 hari` dan hanya dapat dikirim satu kali.
 
 ### 3.1. Daftar Semua Modul
 - **Method & URL**: `GET /api/v1/modules` *(Auth Required)*
-- Mengembalikan array `modules` beserta objek `posttest_gate`.
+- Mengembalikan `data.modules` (beserta `is_locked`, `lock_reason`, `required_module_id`, `required_module_number`, `required_module_title`, `all_topics_done`), `data.pretest_status`, dan `data.posttest_gate`.
 
 ### 3.2. Detail Modul & Daftar Submateri
 - **Method & URL**: `GET /api/v1/modules/{id}` *(Auth Required)*
-- Setiap item `topics` memuat `has_video`, `youtube_video_id`, `material_description`, `has_pdf`, `pdf_url` (`/api/v1/modules/{id}/topic/{topicId}/pdf`), `pdf_original_name`, `pdf_size`, `is_completed`, dan `is_locked`.
+- Setiap item `topics` memuat `order_index`, `has_pdf`, `pdf_url` (`/api/v1/modules/{id}/topic/{topicId}/pdf`), `pdf_original_name`, `pdf_size`, `video` (`position`, `youtube_video_id`, `youtube_embed_url`, `description`, atau `null`), `quiz` (`position`, `total_questions`, atau `null`), `is_completed`, dan `is_locked`.
 
 ### Banner Modul (Publik)
 - **Method & URL**: `GET /api/v1/modules/{id}/banner`
 - **Deskripsi**: Mengambil banner modul dalam format file yang tersimpan. Format PNG, JPG/JPEG, dan SVG didukung; banner otomatis yang dibuat sistem menggunakan SVG. Respons mengirimkan `Content-Type` sesuai format gambar.
 
-### 3.3. Ambil Soal Pre-Test Modul
-- **Method & URL**: `GET /api/v1/modules/{id}/pretest` *(Auth Required)*
-- **Deskripsi**: Mengambil butir soal `question_type = 'pre_test'` yang ditargetkan untuk modul tersebut (`module_target`).
+### 3.3. Cek Status & Ambil Soal Pre-Test Awal Terpadu (1x)
+- **Method & URL Status**: `GET /api/v1/pretest/status` *(Auth Required)*
+- **Method & URL Soal**: `GET /api/v1/pretest` *(Auth Required; mengembalikan `403` dengan `reason = "already_completed"` jika mahasiswa sudah pernah mengerjakan)*
 - **Response `200 OK`**:
   ```json
   {
     "success": true,
+    "message": "Soal Pre-Test berhasil dimuat.",
     "data": {
-      "module_id": 1,
-      "module_number": 1,
-      "module_title": "Anatomi, Fisiologi, & Higienitas Reproduksi",
       "total_questions": 2,
       "questions": [
         {
           "id": 1,
-          "module_target": 1,
+          "answer_format": "multiple_choice",
           "question_text": "Arah yang benar saat membersihkan...",
           "options": [
             { "label": "A", "text": "..." },
@@ -188,13 +205,14 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
             { "label": "D", "text": "..." }
           ]
         }
-      ]
+      ],
+      "pretest_status": { ... }
     }
   }
   ```
 
-### 3.4. Submit Pre-Test Modul (Membuka Akses Materi & Flipbook PDF)
-- **Method & URL**: `POST /api/v1/modules/{id}/pretest` *(Auth Required)*
+### 3.4. Submit Pre-Test Awal Terpadu (1x, Membuka Modul 1)
+- **Method & URL**: `POST /api/v1/pretest` *(Auth Required)*
 - **Request Body**:
   ```json
   {
@@ -208,23 +226,23 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
   ```json
   {
     "success": true,
-    "message": "Pre-Test Modul 1 selesai! Akses materi telah dibuka.",
+    "message": "Pre-Test selesai! Modul 1 kini telah dibuka.",
     "data": {
-      "module_id": 1,
-      "module_number": 1,
       "total_questions": 2,
       "correct_answers": 2,
       "score": 100,
-      "points_earned": 25
+      "points_earned": 25,
+      "pretest_status": { ... }
     }
   }
   ```
+- *Catatan migrasi*: Endpoint lama `GET/POST /api/v1/modules/{id}/pretest` kini mengembalikan `410 Gone` (`reason: "moved_to_global_pretest"`, `redirect_endpoint: "/api/v1/pretest"`).
 
 ### 3.5. Baca Submateri & Streaming Berkas PDF Flipbook
 - **Method & URL Metadata**: `GET /api/v1/modules/{moduleId}/topic/{topicId}` *(Auth Required)*
 - **Method & URL Streaming PDF**: `GET /api/v1/modules/{moduleId}/topic/{topicId}/pdf` *(Auth Required, mengembalikan binary `application/pdf` dengan header CORS untuk pembaca flipbook)*
-- **Catatan**: Mengembalikan `403 Forbidden` (`requires_pretest: true`) apabila mahasiswa belum mengerjakan Pre-Test modul terkait. Saat seluruh subbab di semua modul selesai dibaca, `posttest_gate.all_modules_completed_at` otomatis terisi.
-- Field `topic.quiz` berisi `position` (`start`, `middle`, atau `end`) dan `total_questions` bila materi PDF memiliki kuis; selain itu nilainya `null`.
+- **Catatan**: Mengembalikan `403 Forbidden` apabila Pre-Test awal belum selesai (`lock_reason: "pretest_required"`, `requires_pretest: true`) atau modul sebelumnya belum tuntas (`lock_reason: "previous_module_incomplete"`, `requires_previous_module: true`). Saat seluruh subbab di semua modul aktif selesai dibaca, `posttest_gate.all_modules_completed_at` otomatis terisi.
+- Field `topic.video` dan `topic.quiz` hanya tersedia untuk materi PDF (`position`: `start`, `middle`, atau `end`); selain itu nilainya `null`.
 - **Response Metadata `200 OK`**:
   ```json
   {
@@ -234,15 +252,19 @@ Alur evaluasi SIKERA mengikuti protokol bertahap:
         "id": 1,
         "topic_code": "1.1",
         "title": "Pengenalan Anatomi Organ Reproduksi Pria & Wanita",
+        "order_index": 1,
         "format": "pdf_flipbook",
         "has_pdf": true,
         "pdf_url": "http://localhost:8000/api/v1/modules/1/topic/1/pdf",
         "pdf_original_name": "subbab-1-1.pdf",
         "pdf_size": 245760,
-        "youtube_video_id": "v3F4QW_h32M",
-        "youtube_embed_url": "https://www.youtube.com/embed/v3F4QW_h32M",
-        "material_description": "Ringkasan penjelasan materi video anatomi organ reproduksi.",
         "content_html": null,
+        "video": {
+          "position": "middle",
+          "youtube_video_id": "v3F4QW_h32M",
+          "youtube_embed_url": "https://www.youtube.com/embed/v3F4QW_h32M",
+          "description": "Ringkasan penjelasan video anatomi organ reproduksi."
+        },
         "quiz": null
       },
       "points_earned": 10,
@@ -270,6 +292,13 @@ Satu submateri PDF dapat memiliki satu kuis dengan maksimal 10 soal pilihan gand
   ```
 - **Response submit** mengembalikan `attempt_id`, `correct_answers`, `total_questions`, `score` (0–100), dan hasil tiap soal (`selected_answer`, `correct_answer`, `is_correct`, `explanation`).
 - Kedua endpoint mahasiswa mengembalikan `404` bila materi bukan PDF atau kuis belum tersedia, `403` bila Pre-Test belum selesai, dan `422` untuk jawaban tidak lengkap/tidak valid.
+
+### Video Pendamping di Dalam Materi PDF
+Satu submateri PDF dapat memiliki maksimal satu video YouTube pendamping dengan titik kemunculan `start` (halaman `1`), `middle` (`ceil(jumlah_halaman / 2)`), atau `end` (halaman terakhir), serupa dengan kuis singkat. Menonton video tidak mengubah progres penyelesaian bacaan.
+
+- **Ambil video mahasiswa**: `GET /api/v1/modules/{moduleId}/topic/{topicId}/video` *(Auth Required; mengikuti kunci Pre-Test dan urutan modul)*
+- **Response `200 OK`**: Mengembalikan `data.video` (`id`, `position`, `youtube_video_id`, `youtube_embed_url`, `description`).
+- Mengembalikan `404` bila subbab bukan PDF atau belum memiliki video, serta `403` bila modul masih terkunci.
 
 ### 3.6. Cek Status & Hitung Mundur 3 Hari Post-Test Terpadu
 - **Method & URL**: `GET /api/v1/posttest/status` *(Auth Required)*
@@ -357,30 +386,72 @@ Satu submateri PDF dapat memiliki satu kuis dengan maksimal 10 soal pilihan gand
   ```
 - *Catatan migrasi*: Endpoint lama `GET/POST /api/v1/modules/{id}/posttest` mengembalikan `410 Gone` (`redirect_endpoint: "/api/v1/posttest"`).
 
-### 3.9. Pengelolaan Bank Soal Evaluasi (Khusus Admin)
-Seluruh endpoint berikut memerlukan token pengguna dengan `role = 'admin'`:
-- **Kelola Soal Pre-Test (Berdasarkan Modul)**:
-  - `GET /api/v1/admin/pretest-questions?module_number=1` -> Daftar soal `pre_test` (opsional difilter per nomor modul).
-  - `POST /api/v1/admin/pretest-questions` -> Tambah soal Pre-Test (`module_target` wajib, `question_text`, `options` atau `option_a..option_d`, `correct_answer`, `explanation`).
+### 3.9. Endpoint Khusus Admin (`/api/v1/admin/*`)
+Seluruh endpoint administrasi kini terpusat di bawah prefix `/api/v1/admin/` dan dilindungi middleware `auth:sanctum`, `can:use-active-account`, dan `can:access-admin` (`role = 'admin'`). Pengguna non-admin menerima `403 Forbidden`, sedangkan permintaan tanpa token menerima `401 Unauthorized`.
+
+- **Dashboard Admin**:
+  - `GET /api/v1/admin/dashboard` -> Ringkasan statistik admin (`total_mahasiswa`, `pretest_done`, `posttest_done`, `participation_rate`, `avg_n_gain`, `n_gain_category`, `avg_pre_score`, `avg_post_score`, `scores_by_module`, `fakultas_stats`, `recent_evaluations`, `total_pretest_questions`, `total_posttest_questions`, `total_period_logs`, `total_daily_activities`).
+- **Manajemen Pengguna (CRUD)**:
+  - `GET /api/v1/admin/users` -> Daftar pengguna aktif (`mahasiswa` & `admin`), mendukung filter `?role=all|mahasiswa|admin` dan pencarian `?q=...`.
+  - `POST /api/v1/admin/users` -> Tambah pengguna baru (`name`, `email`, `role`, `password`, `password_confirmation`, serta field biodata opsional). Mengembalikan `201 Created`.
+  - `GET /api/v1/admin/users/{user}` -> Detail pengguna beserta ringkasan nilai evaluasi (untuk mahasiswa).
+  - `PUT / PATCH /api/v1/admin/users/{user}` -> Perbarui data pengguna (termasuk penggantian `password` opsional).
+  - `DELETE /api/v1/admin/users/{user}` -> Hapus pengguna (`422` jika mencoba menghapus akun admin yang sedang dipakai).
+- **Manajemen Modul Edukasi, Subbab PDF, Banner, Kuis, & Video**:
+  - `GET /api/v1/admin/modules` -> Daftar seluruh modul lengkap dengan subbab, metadata PDF, video, kuis beserta kunci jawaban, serta `next_module_number`.
+  - `GET /api/v1/admin/modules/{id}` -> Detail modul lengkap untuk admin.
+  - `POST /api/v1/admin/modules` -> Buat modul baru beserta subbab PDF pertama (`module_number`, `title`, `description`, `estimated_time`, `topic_code`, `topic_title`, dan `pdf_file` wajib).
+  - `DELETE /api/v1/admin/modules/{id}` -> Hapus modul beserta seluruh subbab dan berkas PDF terkait (bank soal Pre-Test dan Post-Test umum tetap dipertahankan).
+  - `GET /api/v1/admin/modules/template` -> Unduh template Excel modul (`Format_Modul_Edukasi_SIKERA.xlsx`).
+  - `POST /api/v1/admin/modules/import` -> Impor modul, subbab, dan soal via file Excel (`.xlsx`/`.xls`).
+  - `GET /api/v1/admin/modules/preview-banner` -> Preview SVG banner modul (`?number=...&title=...&subtitle=...&theme=...`).
+  - `POST /api/v1/admin/modules/{id}/banner` -> Perbarui banner modul (`banner_mode`: `auto|upload|url`, `banner_image`, `banner_file`, `banner_theme`).
+  - `POST /api/v1/admin/modules/{id}/topics` -> Tambah subbab PDF baru ke modul (`topic_code`, `title`, dan `pdf_file` wajib).
+  - `PUT / PATCH /api/v1/admin/modules/{id}/topic/{topicId}` -> Perbarui kode/judul subbab dan opsional ganti `pdf_file`.
+  - `DELETE /api/v1/admin/modules/{id}/topic/{topicId}` -> Hapus subbab materi dari modul terkait.
+  - `PUT /api/v1/admin/modules/{id}/topics/reorder` -> Urutkan ulang `order_index` subbab dalam satu modul (`topic_ids[]`) tanpa mengubah `topic_code`.
+  - `GET /api/v1/admin/modules/{moduleId}/topic/{topicId}/video` -> Ambil konfigurasi video pendamping PDF.
+  - `PUT /api/v1/admin/modules/{moduleId}/topic/{topicId}/video` -> Buat atau perbarui video pendamping PDF (`position` = `start|middle|end`, `youtube_video_id`, opsional `description` maks. 5.000 karakter). Satu video per PDF.
+  - `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/video` -> Hapus video pendamping dari subbab.
+  - `GET /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Ambil konfigurasi kuis, termasuk kunci jawaban.
+  - `PUT /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Buat atau ganti konfigurasi kuis PDF (`position`, `questions[]`). Satu kuis per PDF.
+  - `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Hapus kuis dan riwayat percobaannya.
+- **Bank Soal Evaluasi (Pre-Test & Post-Test Umum)**:
+  - `GET /api/v1/admin/pretest-questions` -> Daftar seluruh soal `pre_test`.
+  - `POST /api/v1/admin/pretest-questions` -> Tambah soal Pre-Test (`answer_format`: `multiple_choice|likert`, `question_text`, `options`, `correct_answer` untuk pilihan ganda, `explanation`).
   - `PUT /api/v1/admin/pretest-questions/{id}` -> Perbarui soal Pre-Test.
   - `DELETE /api/v1/admin/pretest-questions/{id}` -> Hapus soal Pre-Test.
-- **Kelola Soal Post-Test (Terpisah, Umum Tanpa Label Modul)**:
-  - `GET /api/v1/admin/posttest-questions` -> Daftar seluruh soal `post_test` (`module_target = null`).
-  - `POST /api/v1/admin/posttest-questions` -> Tambah soal Post-Test (`question_text`, `options` atau `option_a..option_d`, `correct_answer`, `explanation`).
+  - `GET /api/v1/admin/pretest-questions/template` & `POST /api/v1/admin/pretest-questions/import` -> Unduh template dan impor massal soal Pre-Test via Excel.
+  - `GET /api/v1/admin/posttest-questions` -> Daftar seluruh soal `post_test`.
+  - `POST /api/v1/admin/posttest-questions` -> Tambah soal Post-Test.
   - `PUT /api/v1/admin/posttest-questions/{id}` -> Perbarui soal Post-Test.
   - `DELETE /api/v1/admin/posttest-questions/{id}` -> Hapus soal Post-Test.
-
-### 3.10. Pengelolaan Modul & Materi Subbab (Khusus Admin)
-Seluruh endpoint berikut memerlukan token pengguna dengan `role = 'admin'`:
-- `POST /api/v1/modules` -> Buat modul baru beserta subbab pertama (`module_number`, `title`, `description`, `estimated_time`, `topic_code`, `topic_title`, `material_type` = `pdf` | `video`, `pdf_file` atau `youtube_video_id`, serta opsional `material_description`).
-- `DELETE /api/v1/modules/{id}` -> Hapus modul beserta seluruh subbab dan soal Pre-Test terkait.
-- `POST /api/v1/modules/import` -> Impor modul, subbab, dan soal via file Excel (`.xlsx`/`.xls`).
-- `POST /api/v1/modules/{id}/topics` -> Tambah subbab baru ke modul (`topic_code`, `title`, `material_type` = `pdf` | `video`, `pdf_file` atau `youtube_video_id`, serta opsional `material_description`).
-- `PUT / PATCH /api/v1/modules/{id}/topic/{topicId}` -> Perbarui subbab dan materi (`topic_code`, `title`, `material_type`, `pdf_file` atau `youtube_video_id`, serta `material_description`). Pada `PATCH`, hanya field yang dikirim yang diperbarui (misalnya memperbarui `material_description` saja).
-- `DELETE /api/v1/modules/{id}/topic/{topicId}` -> Hapus subbab materi dari modul terkait.
-- `GET /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Ambil konfigurasi kuis, termasuk kunci jawaban.
-- `PUT /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Buat atau ganti konfigurasi kuis PDF (`position`, `questions[]` berisi `question_text`, `options[]` dengan `label` dan `text`, `correct_answer`, serta opsional `explanation`). Satu kuis per PDF.
-- `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Hapus kuis dan riwayat percobaannya.
+  - `GET /api/v1/admin/posttest-questions/template` & `POST /api/v1/admin/posttest-questions/import` -> Unduh template dan impor massal soal Post-Test via Excel.
+- **Manajemen Poster Visual Kaspro**:
+  - `GET /api/v1/admin/posters` -> Daftar seluruh poster Kaspro.
+  - `POST /api/v1/admin/posters` -> Buat poster baru (`title`, `category`, `caption`, opsional `share_text`, opsional `image_file` JPG/PNG/WEBP maks. 5 MB).
+  - `GET /api/v1/admin/posters/{poster}` -> Detail poster Kaspro.
+  - `PUT / PATCH /api/v1/admin/posters/{poster}` -> Perbarui data atau gambar poster.
+  - `DELETE /api/v1/admin/posters/{poster}` -> Hapus poster (dan gambar unggahan terkait).
+- **Analisis & Lembar Jawaban Evaluasi + Export Excel**:
+  - `GET /api/v1/admin/evaluations` -> Daftar hasil evaluasi terpaginasi (`?type=all|pre_test|post_test&module=all|general|<angka>&q=...&per_page=15`) beserta ringkasan statistik dan kategori N-Gain.
+  - `GET /api/v1/admin/evaluations/{id}` -> Detail lembar jawaban per butir soal (pilihan ganda & Likert) serta skor pembanding.
+  - `GET /api/v1/admin/evaluations/export` -> Unduh rekap Post-Test dalam format Excel (`.xlsx`), mendukung filter `?module=...&q=...`.
+- **Lembar Data Google Sheets & Sync Logs**:
+  - `GET /api/v1/admin/sheets` -> Ringkasan sinkronisasi, 20 log sinkronisasi terbaru (`sync_logs`), dan rekap data responden mahasiswa (`responden_data`).
+- **Manajemen Rating Aplikasi**:
+  - `GET /api/v1/admin/ratings` -> Daftar rating terpaginasi (`?rating=all|1..5&q=...&per_page=15`) beserta ringkasan rata-rata dan sebaran skor 1 sampai 5.
+  - `POST /api/v1/admin/ratings` -> Simpan atau perbarui rating pengguna (`user_id`, `rating` 1..5).
+  - `GET /api/v1/admin/ratings/{rating}` -> Detail rating pengguna.
+  - `PUT / PATCH /api/v1/admin/ratings/{rating}` -> Perbarui nilai rating (`1..5`).
+  - `DELETE /api/v1/admin/ratings/{rating}` -> Hapus rating pengguna.
+- **Manajemen Direktori Layanan (Landing Page)**:
+  - `GET /api/v1/admin/hotlines` -> Daftar layanan rujukan (`?category=all|<kategori>&q=...`), daftar kategori, dan status verifikasi telepon/WhatsApp.
+  - `POST /api/v1/admin/hotlines` -> Tambah layanan rujukan baru (`name`, `category`, `phone_number`, opsional `whatsapp_number`, `address`, `operating_hours`, `description`).
+  - `GET /api/v1/admin/hotlines/{hotline}` -> Detail layanan rujukan.
+  - `PUT / PATCH /api/v1/admin/hotlines/{hotline}` -> Perbarui layanan rujukan.
+  - `DELETE /api/v1/admin/hotlines/{hotline}` -> Hapus layanan rujukan.
+  - Endpoint publik baca direktori layanan: `GET /api/v1/hotlines` (opsional `?category=...`, hanya menampilkan tautan `tel:` dan `wa.me` untuk nomor terverifikasi).
 
 ---
 
@@ -700,3 +771,16 @@ Perhitungan perkiraan siklus menstruasi pada SIKERA:
 
 - `GET /api/v1/gamification/diary` &rarr; Daftar riwayat catatan mood.
 - `POST /api/v1/gamification/diary` &rarr; Simpan catatan mood (`mood`, `encrypted_note`, `entry_date`).
+
+---
+
+## 8. Rating Aplikasi (`/api/v1/rating`)
+
+- **Method & URL**: `POST /api/v1/rating` *(Auth Required)*
+- **Deskripsi**: Menyimpan atau memperbarui penilaian pengguna terhadap aplikasi (rentang bilangan bulat `1` sampai `5`, satu rating per pengguna). Mengembalikan `201 Created` saat pertama kali dibuat dan `200 OK` saat diperbarui.
+- **Request Body**:
+  ```json
+  {
+    "rating": 5
+  }
+  ```

@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminEvaluationController;
+use App\Http\Controllers\AdminHotlineController;
 use App\Http\Controllers\AdminModuleController;
 use App\Http\Controllers\AdminPosterController;
+use App\Http\Controllers\AdminRatingController;
 use App\Http\Controllers\AdminSheetController;
 use App\Http\Controllers\AdminTestQuestionController;
 use App\Http\Controllers\AdminUserController;
@@ -161,4 +163,15 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::get('/admin/evaluations/export', [AdminEvaluationController::class, 'exportExcel'])->name('admin.evaluations.export');
     Route::get('/admin/evaluations', [AdminEvaluationController::class, 'index'])->name('admin.evaluations.index');
     Route::get('/admin/evaluations/{id}', [AdminEvaluationController::class, 'show'])->name('admin.evaluations.show');
+
+    // 3.8 Kelola Rating Aplikasi
+    Route::get('/admin/ratings', [AdminRatingController::class, 'index'])->name('admin.ratings.index');
+    Route::put('/admin/ratings/{rating}', [AdminRatingController::class, 'update'])->name('admin.ratings.update');
+    Route::delete('/admin/ratings/{rating}', [AdminRatingController::class, 'destroy'])->name('admin.ratings.destroy');
+
+    // 3.9 Kelola Direktori Layanan (Landing Page)
+    Route::get('/admin/hotlines', [AdminHotlineController::class, 'index'])->name('admin.hotlines.index');
+    Route::post('/admin/hotlines', [AdminHotlineController::class, 'store'])->name('admin.hotlines.store');
+    Route::put('/admin/hotlines/{hotline}', [AdminHotlineController::class, 'update'])->name('admin.hotlines.update');
+    Route::delete('/admin/hotlines/{hotline}', [AdminHotlineController::class, 'destroy'])->name('admin.hotlines.destroy');
 });

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\EmergencyHotline;
+use App\Models\Rating;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -33,6 +35,40 @@ class LandingPageTest extends TestCase
         $this->assertContains('tel:073621170', $telHrefs);
         $this->assertContains('tel:073652004', $telHrefs);
         $this->assertNotContains('tel:081278901234', $telHrefs);
+
+        $waHrefs = array_filter(array_column($props['hotlines'], 'whatsapp_href'));
+        $this->assertContains('https://wa.me/628117365200', $waHrefs);
+        $this->assertNotContains('https://wa.me/6281278901234', $waHrefs);
+    }
+
+    public function test_landing_page_reflects_real_rating_summary_and_newly_added_hotlines(): void
+    {
+        $studentA = User::factory()->create(['role' => 'mahasiswa']);
+        $studentB = User::factory()->create(['role' => 'mahasiswa']);
+
+        Rating::create(['user_id' => $studentA->id, 'rating' => 5]);
+        Rating::create(['user_id' => $studentB->id, 'rating' => 4]);
+
+        EmergencyHotline::create([
+            'name' => 'UPT Kesehatan Mahasiswa',
+            'category' => 'Klinik Kampus',
+            'phone_number' => '0736-345678',
+            'whatsapp_number' => '0811-7365-999',
+            'address' => 'Kampus Kandang Limun',
+            'operating_hours' => 'Senin - Jumat (08.00 - 15.00 WIB)',
+            'description' => 'Pemeriksaan kesehatan umum dan konsultasi reproduksi.',
+        ]);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Welcome')
+                ->where('ratingSummary.total_ratings', 2)
+                ->where('ratingSummary.average_rating', 4.5)
+                ->where('hotlines.0.name', 'UPT Kesehatan Mahasiswa')
+                ->where('hotlines.0.tel_href', 'tel:0736345678')
+                ->where('hotlines.0.whatsapp_href', 'https://wa.me/628117365999')
+            );
     }
 
     public function test_landing_page_renders_explicit_empty_states_when_records_do_not_exist(): void
