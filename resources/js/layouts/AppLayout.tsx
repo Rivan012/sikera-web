@@ -25,6 +25,7 @@ import {
     MenuTwoIcon,
     MoonIcon,
     PhoneIcon,
+    ShieldCheckIcon,
     SparklesIcon,
     StarIcon,
     SunIcon,
@@ -96,6 +97,7 @@ function buildNavigation(user: AuthUser, gate: PosttestGate | null, preStatus: P
                 { key: 'admin-sheets', label: 'Lembar Data', href: '/admin/sheets', icon: <TableIcon />, match: ['/admin/sheets'] },
                 { key: 'admin-ratings', label: 'Kelola Rating', href: '/admin/ratings', icon: <StarIcon />, match: ['/admin/ratings'] },
                 { key: 'admin-hotlines', label: 'Direktori Layanan', href: '/admin/hotlines', icon: <PhoneIcon />, match: ['/admin/hotlines'] },
+                { key: 'admin-legal-documents', label: 'Dokumen Legal & PSP', href: '/admin/legal-documents', icon: <ShieldCheckIcon />, match: ['/admin/legal-documents'] },
             ],
         });
     } else {
@@ -135,6 +137,13 @@ function buildNavigation(user: AuthUser, gate: PosttestGate | null, preStatus: P
             href: '/selfcare',
             icon: <HeartPulseIcon />,
             match: ['/selfcare'],
+        });
+        education.push({
+            key: 'legal-documents',
+            label: 'Dokumen & Persetujuan',
+            href: '/legal-documents',
+            icon: <ShieldCheckIcon />,
+            match: ['/legal-documents'],
         });
     }
 

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminEvaluationController;
 use App\Http\Controllers\AdminHotlineController;
+use App\Http\Controllers\AdminLegalDocumentController;
 use App\Http\Controllers\AdminModuleController;
 use App\Http\Controllers\AdminPosterController;
 use App\Http\Controllers\AdminRatingController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\ForumController;
 use App\Http\Controllers\GamificationController;
 use App\Http\Controllers\LandingController;
+use App\Http\Controllers\LegalDocumentController;
 use App\Http\Controllers\MahasiswaDashboardController;
 use App\Http\Controllers\PosterController;
 use App\Http\Controllers\ProfileController;
@@ -110,6 +112,13 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::get('/diary', [GamificationController::class, 'diary'])->name('gamification.diary');
     Route::post('/diary', [GamificationController::class, 'storeDiary'])->name('gamification.diary.store');
 
+    // Dokumen Legal & Persetujuan Pengguna (Syarat & Ketentuan, Kebijakan Privasi, Informed Consent & PSP)
+    Route::get('/legal-documents', [LegalDocumentController::class, 'index'])->name('legal-documents.index');
+    Route::get('/legal-documents/{legalDocument}/pdf', [LegalDocumentController::class, 'streamPdf'])
+        ->whereNumber('legalDocument')
+        ->name('legal-documents.pdf');
+    Route::post('/legal-documents/consent', [LegalDocumentController::class, 'storeConsent'])->name('legal-documents.consent.store');
+
     // 3. Alur Super Admin / Pengelola
     Route::get('/admin/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
 
@@ -132,6 +141,7 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::delete('/admin/topics/{topicId}/quiz', [AdminModuleController::class, 'destroyTopicQuiz'])->name('admin.topics.quiz.destroy');
     Route::put('/admin/topics/{topicId}/video', [AdminModuleController::class, 'saveTopicVideo'])->name('admin.topics.video.save');
     Route::delete('/admin/topics/{topicId}/video', [AdminModuleController::class, 'destroyTopicVideo'])->name('admin.topics.video.destroy');
+    Route::delete('/admin/topics/{topicId}/videos/{videoId}', [AdminModuleController::class, 'destroyTopicVideoItem'])->name('admin.topics.videos.destroy');
     Route::put('/admin/topics/{id}', [AdminModuleController::class, 'updateTopic'])->name('admin.topics.update');
     Route::delete('/admin/modules/{id}', [AdminModuleController::class, 'destroy'])->name('admin.modules.destroy');
     Route::delete('/admin/topics/{id}', [AdminModuleController::class, 'destroyTopic'])->name('admin.topics.destroy');
@@ -174,4 +184,17 @@ Route::middleware(['auth', 'can:use-active-account'])->group(function () {
     Route::post('/admin/hotlines', [AdminHotlineController::class, 'store'])->name('admin.hotlines.store');
     Route::put('/admin/hotlines/{hotline}', [AdminHotlineController::class, 'update'])->name('admin.hotlines.update');
     Route::delete('/admin/hotlines/{hotline}', [AdminHotlineController::class, 'destroy'])->name('admin.hotlines.destroy');
+
+    // 3.10 Kelola Dokumen Legal & PSP (Syarat & Ketentuan, Kebijakan Privasi, Informed Consent & PSP)
+    Route::get('/admin/legal-documents', [AdminLegalDocumentController::class, 'index'])->name('admin.legal-documents.index');
+    Route::post('/admin/legal-documents', [AdminLegalDocumentController::class, 'store'])->name('admin.legal-documents.store');
+    Route::get('/admin/legal-documents/{legalDocument}/pdf', [AdminLegalDocumentController::class, 'streamPdf'])
+        ->whereNumber('legalDocument')
+        ->name('admin.legal-documents.pdf');
+    Route::put('/admin/legal-documents/{legalDocument}', [AdminLegalDocumentController::class, 'update'])
+        ->whereNumber('legalDocument')
+        ->name('admin.legal-documents.update');
+    Route::delete('/admin/legal-documents/{legalDocument}', [AdminLegalDocumentController::class, 'destroy'])
+        ->whereNumber('legalDocument')
+        ->name('admin.legal-documents.destroy');
 });

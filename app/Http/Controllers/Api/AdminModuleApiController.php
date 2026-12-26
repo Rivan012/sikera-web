@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateModuleBannerRequest;
 use App\Http\Requests\UpdateModuleTopicRequest;
 use App\Models\EducationalModule;
 use App\Models\ModuleTopic;
+use App\Models\ModuleTopicVideo;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleExcelImportService;
 use App\Services\ModuleMaterialService;
@@ -28,7 +29,7 @@ class AdminModuleApiController extends Controller
         $modules = EducationalModule::with([
             'topics' => fn ($query) => $query->orderBy('order_index'),
             'topics.quiz.questions',
-            'topics.video',
+            'topics.videos',
         ])
             ->orderBy('module_number')
             ->get();
@@ -55,7 +56,7 @@ class AdminModuleApiController extends Controller
         $module = EducationalModule::with([
             'topics' => fn ($query) => $query->orderBy('order_index'),
             'topics.quiz.questions',
-            'topics.video',
+            'topics.videos',
         ])->find($id);
 
         if (! $module) {
@@ -360,37 +361,43 @@ class AdminModuleApiController extends Controller
             'raw_banner_image' => $module->banner_image,
             'estimated_time' => $module->estimated_time,
             'total_topics' => $module->topics->count(),
-            'topics' => $module->topics->map(fn (ModuleTopic $topic): array => [
-                'id' => $topic->id,
-                'topic_code' => $topic->topic_code,
-                'title' => $topic->title,
-                'order_index' => $topic->order_index,
-                'format' => $topic->hasPdf() ? 'pdf_flipbook' : 'html',
-                'has_pdf' => $topic->hasPdf(),
-                'pdf_url' => $topic->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$topic->id}/pdf") : null,
-                'pdf_original_name' => $topic->pdf_original_name,
-                'pdf_size' => $topic->pdf_size,
-                'pdf_size_label' => $topic->formattedPdfSize(),
-                'video' => $topic->video ? [
-                    'id' => $topic->video->id,
-                    'position' => $topic->video->position,
-                    'youtube_video_id' => $topic->video->youtube_video_id,
-                    'youtube_embed_url' => $topic->video->embedUrl(),
-                    'description' => $topic->video->description,
-                ] : null,
-                'quiz' => $topic->quiz ? [
-                    'id' => $topic->quiz->id,
-                    'position' => $topic->quiz->position,
-                    'total_questions' => $topic->quiz->questions->count(),
-                    'questions' => $topic->quiz->questions->map(fn ($question): array => [
-                        'id' => $question->id,
-                        'question_text' => $question->question_text,
-                        'options' => $question->options,
-                        'correct_answer' => $question->correct_answer,
-                        'explanation' => $question->explanation,
-                    ])->values(),
-                ] : null,
-            ])->values(),
+            'topics' => $module->topics->map(function (ModuleTopic $topic) use ($module): array {
+                $videos = $topic->videos->map(fn (ModuleTopicVideo $video): array => [
+                    'id' => $video->id,
+                    'position' => $video->position,
+                    'youtube_video_id' => $video->youtube_video_id,
+                    'youtube_embed_url' => $video->embedUrl(),
+                    'description' => $video->description,
+                    'order_index' => $video->order_index,
+                ])->values()->all();
+
+                return [
+                    'id' => $topic->id,
+                    'topic_code' => $topic->topic_code,
+                    'title' => $topic->title,
+                    'order_index' => $topic->order_index,
+                    'format' => $topic->hasPdf() ? 'pdf_flipbook' : 'html',
+                    'has_pdf' => $topic->hasPdf(),
+                    'pdf_url' => $topic->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$topic->id}/pdf") : null,
+                    'pdf_original_name' => $topic->pdf_original_name,
+                    'pdf_size' => $topic->pdf_size,
+                    'pdf_size_label' => $topic->formattedPdfSize(),
+                    'video' => $videos[0] ?? null,
+                    'videos' => $videos,
+                    'quiz' => $topic->quiz ? [
+                        'id' => $topic->quiz->id,
+                        'position' => $topic->quiz->position,
+                        'total_questions' => $topic->quiz->questions->count(),
+                        'questions' => $topic->quiz->questions->map(fn ($question): array => [
+                            'id' => $question->id,
+                            'question_text' => $question->question_text,
+                            'options' => $question->options,
+                            'correct_answer' => $question->correct_answer,
+                            'explanation' => $question->explanation,
+                        ])->values(),
+                    ] : null,
+                ];
+            })->values(),
         ];
     }
 
@@ -401,8 +408,19 @@ class AdminModuleApiController extends Controller
     {
         $topic->loadMissing([
             'quiz' => fn ($query) => $query->withCount('questions'),
-            'video',
+            'videos',
         ]);
+
+        $videos = $topic->hasPdf()
+            ? $topic->videos->map(fn (ModuleTopicVideo $video): array => [
+                'id' => $video->id,
+                'position' => $video->position,
+                'youtube_video_id' => $video->youtube_video_id,
+                'youtube_embed_url' => $video->embedUrl(),
+                'description' => $video->description,
+                'order_index' => $video->order_index,
+            ])->values()->all()
+            : [];
 
         return [
             'id' => $topic->id,
@@ -415,12 +433,8 @@ class AdminModuleApiController extends Controller
             'pdf_original_name' => $topic->pdf_original_name,
             'pdf_size' => $topic->pdf_size,
             'content_html' => $topic->content_html,
-            'video' => $topic->hasPdf() && $topic->video ? [
-                'position' => $topic->video->position,
-                'youtube_video_id' => $topic->video->youtube_video_id,
-                'youtube_embed_url' => $topic->video->embedUrl(),
-                'description' => $topic->video->description,
-            ] : null,
+            'video' => $videos[0] ?? null,
+            'videos' => $videos,
             'quiz' => $topic->hasPdf() && $topic->quiz ? [
                 'position' => $topic->quiz->position,
                 'total_questions' => $topic->quiz->questions_count,

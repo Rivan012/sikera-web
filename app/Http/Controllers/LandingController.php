@@ -28,8 +28,8 @@ class LandingController extends Controller
                 ->with([
                     'topics' => fn ($query) => $query
                         ->select(['id', 'educational_module_id', 'topic_code', 'title', 'order_index', 'pdf_path'])
+                        ->withCount('videos')
                         ->orderBy('order_index'),
-                    'topics.video:id,module_topic_id',
                     'topics.quiz:id,module_topic_id',
                 ])
                 ->orderBy('module_number')
@@ -41,7 +41,8 @@ class LandingController extends Controller
                     $topicItems[] = [
                         'code' => (string) $topic->topic_code,
                         'title' => $this->sanitizeCopy($topic->title),
-                        'has_video' => $topic->hasPdf() && $topic->video !== null,
+                        'has_video' => $topic->hasPdf() && $topic->videos_count > 0,
+                        'video_count' => $topic->hasPdf() ? $topic->videos_count : 0,
                         'has_quiz' => $topic->hasPdf() && $topic->quiz !== null,
                         'has_pdf' => $topic->hasPdf(),
                     ];

@@ -32,6 +32,14 @@ import {
 import AppLayout from '@/layouts/AppLayout';
 import { cn } from '@/utils';
 
+interface AdminTopicVideo {
+    id: number;
+    position: QuizPosition;
+    youtube_video_id: string;
+    description: string | null;
+    order_index: number;
+}
+
 interface AdminTopicItem {
     id: number;
     topic_code: string;
@@ -40,11 +48,8 @@ interface AdminTopicItem {
     has_pdf: boolean;
     pdf_original_name: string | null;
     pdf_size_label: string | null;
-    video: {
-        position: QuizPosition;
-        youtube_video_id: string;
-        description: string | null;
-    } | null;
+    video: AdminTopicVideo | null;
+    videos: AdminTopicVideo[];
     quiz: {
         position: QuizPosition;
         questions: QuizQuestionForm[];
@@ -53,14 +58,37 @@ interface AdminTopicItem {
 
 type QuizPosition = 'start' | 'middle' | 'end';
 
-interface TopicVideoForm {
+interface TopicVideoItemForm {
     position: QuizPosition;
     youtube_video_id: string;
     description: string;
 }
 
+interface TopicVideoBatchForm {
+    videos: TopicVideoItemForm[];
+}
+
+const MAX_TOPIC_VIDEOS = 10;
+
+const createEmptyTopicVideo = (): TopicVideoItemForm => ({
+    position: 'end',
+    youtube_video_id: '',
+    description: '',
+});
+
 function positionShortLabel(position: QuizPosition): string {
     return position === 'start' ? 'awal' : position === 'middle' ? 'tengah' : 'akhir';
+}
+
+function summarizeVideoPositions(videos: AdminTopicVideo[]): string {
+    const uniquePositions: QuizPosition[] = [];
+    for (const item of videos) {
+        if (!uniquePositions.includes(item.position)) {
+            uniquePositions.push(item.position);
+        }
+    }
+
+    return uniquePositions.map(positionShortLabel).join(', ');
 }
 
 interface QuizOptionForm {
@@ -161,10 +189,8 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         pdf_file: null as File | null,
     });
 
-    const videoForm = useForm<TopicVideoForm>({
-        position: 'end',
-        youtube_video_id: '',
-        description: '',
+    const videoForm = useForm<TopicVideoBatchForm>({
+        videos: [createEmptyTopicVideo()],
     });
 
     const importForm = useForm({
@@ -207,11 +233,45 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
         setEditingVideo({ module: mod, topic });
         setVideoSubmitError(null);
         videoForm.clearErrors();
-        videoForm.setData({
-            position: topic.video?.position ?? 'end',
-            youtube_video_id: topic.video ? `https://www.youtube.com/watch?v=${topic.video.youtube_video_id}` : '',
-            description: topic.video?.description ?? '',
-        });
+        const existingVideos = topic.videos.length > 0
+            ? topic.videos.map((item) => ({
+                position: item.position,
+                youtube_video_id: `https://www.youtube.com/watch?v=${item.youtube_video_id}`,
+                description: item.description ?? '',
+            }))
+            : [createEmptyTopicVideo()];
+        videoForm.setData({ videos: existingVideos });
+    };
+
+    const updateVideoItem = (videoIndex: number, patch: Partial<TopicVideoItemForm>) => {
+        videoForm.setData('videos', videoForm.data.videos.map((item, index) => (
+            index === videoIndex ? { ...item, ...patch } : item
+        )));
+    };
+
+    const addVideoItem = () => {
+        if (videoForm.data.videos.length < MAX_TOPIC_VIDEOS) {
+            videoForm.setData('videos', [...videoForm.data.videos, createEmptyTopicVideo()]);
+        }
+    };
+
+    const removeVideoItem = (videoIndex: number) => {
+        if (videoForm.data.videos.length > 1) {
+            videoForm.clearErrors();
+            videoForm.setData('videos', videoForm.data.videos.filter((_, index) => index !== videoIndex));
+        }
+    };
+
+    const moveVideoItem = (videoIndex: number, delta: -1 | 1) => {
+        const targetIndex = videoIndex + delta;
+        if (targetIndex < 0 || targetIndex >= videoForm.data.videos.length) {
+            return;
+        }
+        videoForm.clearErrors();
+        const next = [...videoForm.data.videos];
+        const [moved] = next.splice(videoIndex, 1);
+        next.splice(targetIndex, 0, moved);
+        videoForm.setData('videos', next);
     };
 
     const openEditQuiz = (mod: AdminModuleRow, topic: AdminTopicItem) => {
@@ -584,9 +644,11 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                                         ) : (
                                                             <Badge color="warning" size="sm">Belum Ada Berkas PDF</Badge>
                                                         )}
-                                                        {tp.video && (
+                                                        {tp.videos.length > 0 && (
                                                             <Badge color="info" size="sm">
-                                                                Video ({positionShortLabel(tp.video.position)})
+                                                                {tp.videos.length === 1
+                                                                    ? `Video (${positionShortLabel(tp.videos[0].position)})`
+                                                                    : `${tp.videos.length} Video (${summarizeVideoPositions(tp.videos)})`}
                                                             </Badge>
                                                         )}
                                                         {tp.quiz && (
@@ -598,13 +660,13 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                                                 </div>
 
                                                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                                                    {(tp.has_pdf || tp.video) && (
+                                                    {(tp.has_pdf || tp.videos.length > 0) && (
                                                         <Button
-                                                            variant={tp.video ? 'outline' : 'ghost'}
+                                                            variant={tp.videos.length > 0 ? 'outline' : 'ghost'}
                                                             size="xs"
                                                             onClick={() => openEditVideo(mod, tp)}
                                                         >
-                                                            {tp.video ? 'Atur Video' : 'Tambah Video'}
+                                                            {tp.videos.length > 0 ? 'Atur Video' : 'Tambah Video'}
                                                         </Button>
                                                     )}
                                                     {(tp.has_pdf || tp.quiz) && (
@@ -966,111 +1028,215 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                     }
                 }}
             >
-                <DialogContent className="sm:max-w-xl">
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>
                             Video Subbab {editingVideo?.topic.topic_code}
                         </DialogTitle>
                         <DialogDescription>
-                            Atur titik kemunculan video YouTube dan deskripsi opsional. Video muncul saat halaman PDF yang dipilih terlihat.
+                            Tambahkan satu atau beberapa video YouTube (maksimal {MAX_TOPIC_VIDEOS}). Setiap video muncul saat halaman PDF pada posisi yang dipilih terlihat.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={submitVideo} className="flex flex-col gap-4">
-                        {editingVideo && !editingVideo.topic.has_pdf && (
-                            <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                                Subbab ini tidak memiliki PDF. Video tidak tampil untuk mahasiswa sampai materi PDF tersedia.
-                            </p>
-                        )}
+                    {(() => {
+                        const videoErrors = videoForm.errors as Record<string, string | undefined>;
+                        const savedVideoCount = editingVideo?.topic.videos.length ?? 0;
 
-                        {((videoForm.errors as Record<string, string | undefined>).topic_id || videoSubmitError) && (
-                            <div
-                                role="alert"
-                                className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-100"
-                            >
-                                {(videoForm.errors as Record<string, string | undefined>).topic_id ?? videoSubmitError}
-                            </div>
-                        )}
+                        return (
+                            <form onSubmit={submitVideo} className="flex flex-col gap-4">
+                                {editingVideo && !editingVideo.topic.has_pdf && (
+                                    <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                                        Subbab ini tidak memiliki PDF. Video tidak tampil untuk mahasiswa sampai materi PDF tersedia.
+                                    </p>
+                                )}
 
-                        <div className="flex flex-col gap-1">
-                            <Label htmlFor="video-position">Titik kemunculan video</Label>
-                            <Select
-                                id="video-position"
-                                value={videoForm.data.position}
-                                onChange={(event) => videoForm.setData('position', event.target.value as QuizPosition)}
-                                aria-invalid={Boolean(videoForm.errors.position)}
-                            >
-                                <option value="start">Awal materi</option>
-                                <option value="middle">Tengah materi</option>
-                                <option value="end">Akhir materi</option>
-                            </Select>
-                            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                                Posisi tengah dihitung otomatis dari jumlah halaman PDF. Pada posisi akhir, video muncul saat halaman terakhir terlihat.
-                            </p>
-                            <FieldError message={videoForm.errors.position} />
-                        </div>
+                                {(videoErrors.topic_id || videoErrors.videos || videoSubmitError) && (
+                                    <div
+                                        role="alert"
+                                        className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-100"
+                                    >
+                                        {videoErrors.topic_id ?? videoErrors.videos ?? videoSubmitError}
+                                    </div>
+                                )}
 
-                        <div className="flex flex-col gap-1">
-                            <Label htmlFor="video-youtube-url">Tautan Video YouTube *</Label>
-                            <Input
-                                id="video-youtube-url"
-                                name="youtube_video_id"
-                                type="url"
-                                required
-                                value={videoForm.data.youtube_video_id}
-                                placeholder="https://www.youtube.com/watch?v=..."
-                                aria-invalid={Boolean(videoForm.errors.youtube_video_id)}
-                                aria-describedby={videoForm.errors.youtube_video_id ? 'video-youtube-url-error' : undefined}
-                                onChange={(event) => videoForm.setData('youtube_video_id', event.target.value)}
-                            />
-                            <FieldError id="video-youtube-url-error" message={videoForm.errors.youtube_video_id} />
-                        </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                            Daftar Video ({videoForm.data.videos.length}/{MAX_TOPIC_VIDEOS})
+                                        </h3>
+                                        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                            Posisi tengah dihitung otomatis dari jumlah halaman PDF. Pada posisi akhir, video muncul saat halaman terakhir terlihat.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={videoForm.data.videos.length >= MAX_TOPIC_VIDEOS}
+                                        onClick={addVideoItem}
+                                    >
+                                        <PlusIcon aria-hidden="true" />
+                                        Tambah video
+                                    </Button>
+                                </div>
 
-                        <div className="flex flex-col gap-1">
-                            <Label htmlFor="video-description">Deskripsi Video (Opsional)</Label>
-                            <Textarea
-                                id="video-description"
-                                name="description"
-                                rows={3}
-                                maxLength={5000}
-                                value={videoForm.data.description}
-                                placeholder="Tuliskan ringkasan isi atau poin penting video..."
-                                aria-invalid={Boolean(videoForm.errors.description)}
-                                aria-describedby={videoForm.errors.description ? 'video-description-error' : 'video-description-hint'}
-                                onChange={(event) => videoForm.setData('description', event.target.value)}
-                            />
-                            <p id="video-description-hint" className="text-xs text-slate-600 dark:text-slate-300">
-                                Ditampilkan kepada mahasiswa di bawah pemutar video dalam dialog.
-                            </p>
-                            <FieldError id="video-description-error" message={videoForm.errors.description} />
-                        </div>
+                                <div className="flex flex-col gap-3">
+                                    {videoForm.data.videos.map((item, videoIndex) => {
+                                        const posError = videoErrors[`videos.${videoIndex}.position`];
+                                        const urlError = videoErrors[`videos.${videoIndex}.youtube_video_id`];
+                                        const descError = videoErrors[`videos.${videoIndex}.description`];
 
-                        <DialogFooter>
-                            {editingVideo?.topic.video && (
-                                <Button
-                                    type="button"
-                                    variant="destructive"
-                                    className="sm:mr-auto"
-                                    onClick={() => {
-                                        setDeletingVideo(editingVideo);
-                                        setEditingVideo(null);
-                                    }}
-                                >
-                                    <TrashBinIcon />
-                                    Hapus video
-                                </Button>
-                            )}
-                            <Button type="button" variant="outline" onClick={() => setEditingVideo(null)}>
-                                Batal
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={videoForm.processing || !editingVideo?.topic.has_pdf}
-                            >
-                                {videoForm.processing ? 'Menyimpan...' : 'Simpan video'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
+                                        return (
+                                            <fieldset
+                                                key={videoIndex}
+                                                className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4 dark:border-slate-700 dark:bg-slate-900/70"
+                                            >
+                                                <legend className="px-2 text-xs font-bold text-teal-900 dark:text-teal-200">
+                                                    Video {videoIndex + 1}
+                                                </legend>
+
+                                                {videoForm.data.videos.length > 1 && (
+                                                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="icon"
+                                                            disabled={videoIndex === 0}
+                                                            aria-label={`Geser video ${videoIndex + 1} ke atas`}
+                                                            onClick={() => moveVideoItem(videoIndex, -1)}
+                                                        >
+                                                            <ArrowUpIcon aria-hidden="true" />
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="icon"
+                                                            disabled={videoIndex === videoForm.data.videos.length - 1}
+                                                            aria-label={`Geser video ${videoIndex + 1} ke bawah`}
+                                                            onClick={() => moveVideoItem(videoIndex, 1)}
+                                                        >
+                                                            <ArrowDownIcon aria-hidden="true" />
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="xs"
+                                                            className="text-rose-700 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200"
+                                                            onClick={() => removeVideoItem(videoIndex)}
+                                                        >
+                                                            <TrashBinIcon aria-hidden="true" />
+                                                            Hapus video {videoIndex + 1}
+                                                        </Button>
+                                                    </div>
+                                                )}
+
+                                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                                                    <div className="flex flex-col gap-1 sm:col-span-4">
+                                                        <Label htmlFor={`video-position-${videoIndex}`}>Titik kemunculan</Label>
+                                                        <Select
+                                                            id={`video-position-${videoIndex}`}
+                                                            name={`videos[${videoIndex}][position]`}
+                                                            value={item.position}
+                                                            onChange={(event) => updateVideoItem(videoIndex, {
+                                                                position: event.target.value as QuizPosition,
+                                                            })}
+                                                            aria-invalid={Boolean(posError)}
+                                                            aria-describedby={posError ? `video-position-error-${videoIndex}` : undefined}
+                                                        >
+                                                            <option value="start">Awal materi</option>
+                                                            <option value="middle">Tengah materi</option>
+                                                            <option value="end">Akhir materi</option>
+                                                        </Select>
+                                                        <FieldError id={`video-position-error-${videoIndex}`} message={posError} />
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-1 sm:col-span-8">
+                                                        <Label htmlFor={`video-youtube-url-${videoIndex}`}>Tautan Video YouTube *</Label>
+                                                        <Input
+                                                            id={`video-youtube-url-${videoIndex}`}
+                                                            name={`videos[${videoIndex}][youtube_video_id]`}
+                                                            type="text"
+                                                            inputMode="url"
+                                                            required
+                                                            value={item.youtube_video_id}
+                                                            placeholder="https://www.youtube.com/watch?v=..."
+                                                            aria-invalid={Boolean(urlError)}
+                                                            aria-describedby={urlError ? `video-youtube-url-error-${videoIndex}` : undefined}
+                                                            onChange={(event) => updateVideoItem(videoIndex, {
+                                                                youtube_video_id: event.target.value,
+                                                            })}
+                                                        />
+                                                        <FieldError id={`video-youtube-url-error-${videoIndex}`} message={urlError} />
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-col gap-1">
+                                                    <Label htmlFor={`video-description-${videoIndex}`}>Deskripsi Video (Opsional)</Label>
+                                                    <Textarea
+                                                        id={`video-description-${videoIndex}`}
+                                                        name={`videos[${videoIndex}][description]`}
+                                                        rows={2}
+                                                        maxLength={5000}
+                                                        value={item.description}
+                                                        placeholder="Tuliskan ringkasan isi atau poin penting video..."
+                                                        aria-invalid={Boolean(descError)}
+                                                        aria-describedby={descError ? `video-description-error-${videoIndex}` : undefined}
+                                                        onChange={(event) => updateVideoItem(videoIndex, {
+                                                            description: event.target.value,
+                                                        })}
+                                                    />
+                                                    <FieldError id={`video-description-error-${videoIndex}`} message={descError} />
+                                                </div>
+                                            </fieldset>
+                                        );
+                                    })}
+                                </div>
+
+                                {videoForm.data.videos.length >= 2 && videoForm.data.videos.length < MAX_TOPIC_VIDEOS && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="self-start"
+                                        onClick={addVideoItem}
+                                    >
+                                        <PlusIcon aria-hidden="true" />
+                                        Tambah video lagi
+                                    </Button>
+                                )}
+
+                                <DialogFooter>
+                                    {savedVideoCount > 0 && (
+                                        <Button
+                                            type="button"
+                                            variant="destructive"
+                                            className="sm:mr-auto"
+                                            onClick={() => {
+                                                setDeletingVideo(editingVideo);
+                                                setEditingVideo(null);
+                                            }}
+                                        >
+                                            <TrashBinIcon aria-hidden="true" />
+                                            {savedVideoCount > 1 ? 'Hapus semua video' : 'Hapus video'}
+                                        </Button>
+                                    )}
+                                    <Button type="button" variant="outline" onClick={() => setEditingVideo(null)}>
+                                        Batal
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        disabled={videoForm.processing || !editingVideo?.topic.has_pdf}
+                                    >
+                                        {videoForm.processing
+                                            ? 'Menyimpan...'
+                                            : videoForm.data.videos.length > 1
+                                                ? `Simpan ${videoForm.data.videos.length} video`
+                                                : 'Simpan video'}
+                                    </Button>
+                                </DialogFooter>
+                            </form>
+                        );
+                    })()}
                 </DialogContent>
             </Dialog>
 
@@ -1455,9 +1621,21 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
             <Dialog open={Boolean(deletingVideo)} onOpenChange={(open) => !open && setDeletingVideo(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Hapus video Subbab {deletingVideo?.topic.topic_code}?</DialogTitle>
+                        <DialogTitle>
+                            {(deletingVideo?.topic.videos.length ?? 0) > 1
+                                ? `Hapus semua video Subbab ${deletingVideo?.topic.topic_code}?`
+                                : `Hapus video Subbab ${deletingVideo?.topic.topic_code}?`}
+                        </DialogTitle>
                         <DialogDescription>
-                            Video pendamping untuk <strong>{deletingVideo?.topic.title}</strong> akan dihapus dari materi ini.
+                            {(deletingVideo?.topic.videos.length ?? 0) > 1 ? (
+                                <>
+                                    Seluruh {deletingVideo?.topic.videos.length} video pendamping untuk <strong>{deletingVideo?.topic.title}</strong> akan dihapus dari materi ini.
+                                </>
+                            ) : (
+                                <>
+                                    Video pendamping untuk <strong>{deletingVideo?.topic.title}</strong> akan dihapus dari materi ini.
+                                </>
+                            )}
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
@@ -1465,7 +1643,11 @@ export default function Index({ modules, totalTopics, pdfTopicsCount, nextModule
                             Batal
                         </Button>
                         <Button type="button" variant="destructive" disabled={busyDelete} onClick={confirmDeleteVideo}>
-                            {busyDelete ? 'Menghapus...' : 'Ya, Hapus Video'}
+                            {busyDelete
+                                ? 'Menghapus...'
+                                : (deletingVideo?.topic.videos.length ?? 0) > 1
+                                    ? 'Ya, Hapus Semua Video'
+                                    : 'Ya, Hapus Video'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

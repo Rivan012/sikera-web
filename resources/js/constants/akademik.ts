@@ -57,6 +57,36 @@ export const DAFTAR_JENJANG_PENDIDIKAN = [
     { value: 'Sarjana (S1)', label: 'Sarjana (S1)' },
 ] as const;
 
+export const DAFTAR_TEMPAT_TINGGAL = [
+    { value: 'Kos/Kontrakan/Asrama', label: 'Kos / Kontrakan / Asrama' },
+    { value: 'Bersama Orang Tua/Keluarga', label: 'Bersama Orang Tua / Keluarga' },
+] as const;
+
+export const DAFTAR_PENDIDIKAN_ORANG_TUA = [
+    'Tidak Sekolah / Tidak Tamat SD',
+    'SD / MI / Sederajat',
+    'SMP / MTs / Sederajat',
+    'SMA / SMK / MA / Sederajat',
+    'Diploma (D1/D2/D3/D4)',
+    'Sarjana (S1)',
+    'Magister (S2)',
+    'Doktor (S3)',
+] as const;
+
+export const SARAN_PEKERJAAN_ORANG_TUA = [
+    'PNS / ASN',
+    'TNI / Polri',
+    'Pegawai Swasta',
+    'Wiraswasta / Pedagang',
+    'Petani / Pekebun',
+    'Nelayan',
+    'Buruh / Pekerja Harian',
+    'Guru / Dosen',
+    'Tenaga Kesehatan',
+    'Ibu Rumah Tangga',
+    'Pensiunan',
+] as const;
+
 export function buildAutoInitials(name: string): string {
     const parts = name.trim().split(/\s+/).filter(Boolean);
     if (!parts.length) {

@@ -70,26 +70,52 @@ Content-Type: application/json
   }
   ```
 
-### 1.3. Profil User Saat Ini
-- **Method & URL**: `GET /api/v1/auth/me` *(Auth Required)*
+### 1.3. Profil User Saat Ini & Lengkapi Biodata (Setelah Login Google)
+- **Method & URL Profil**: `GET /api/v1/auth/me` *(Auth Required)*
 - **Response `200 OK`**:
   ```json
   {
     "success": true,
     "data": {
+      "needs_biodata": false,
       "user": {
         "id": 1,
         "name": "Aisyah Putri Maharani",
         "email": "mhs@unib.ac.id",
         "avatar": null,
         "gender": "P",
+        "tempat_tinggal": "Kos/Kontrakan/Asrama",
+        "pendidikan_terakhir_orang_tua": "Sarjana (S1)",
+        "pekerjaan_orang_tua": "Wiraswasta / Pedagang",
+        "is_biodata_filled": true,
         "points": 50,
         "streak_days": 3
       }
     }
   }
   ```
-  Properti `avatar` juga tersedia pada objek `user` di respons registrasi dan login. Nilainya berupa URL foto profil jika tersedia, atau `null`.
+  Properti `avatar` dan `needs_biodata` juga tersedia pada respons login (termasuk login Google dengan `id_token`). Apabila `needs_biodata` bernilai `true` (`is_biodata_filled = false`), arahkan mahasiswa untuk melengkapi biodata melalui endpoint berikut:
+- **Ambil Data & Opsi Biodata**: `GET /api/v1/auth/biodata` *(Auth Required)* -> Mengembalikan `is_biodata_filled`, `needs_biodata`, nilai `biodata` saat ini, dan `options` (`tempat_tinggal`, `pendidikan_terakhir_orang_tua`).
+- **Simpan / Lengkapi Biodata**: `PUT /api/v1/auth/biodata` atau `POST /api/v1/auth/biodata` *(Auth Required)*
+  - Field wajib: `usia` (15..40), `gender` (`L|P`), `agama`, `prodi`, `pendidikan_terakhir`, `tempat_tinggal` (`Kos/Kontrakan/Asrama` atau `Bersama Orang Tua/Keluarga`), `pendidikan_terakhir_orang_tua` (maks. 100), dan `pekerjaan_orang_tua` (maks. 150).
+  - Field opsional: `name`, `initials`, `nim`, `fakultas`, `menarche_age` (8..25).
+  - Contoh Request Body:
+    ```json
+    {
+      "name": "Aisyah Putri Maharani",
+      "usia": 19,
+      "gender": "P",
+      "agama": "Islam",
+      "prodi": "Pendidikan Biologi",
+      "fakultas": "Fakultas Keguruan dan Ilmu Pendidikan (FKIP)",
+      "pendidikan_terakhir": "SMA/SMK/MA/Sederajat",
+      "tempat_tinggal": "Kos/Kontrakan/Asrama",
+      "pendidikan_terakhir_orang_tua": "Sarjana (S1)",
+      "pekerjaan_orang_tua": "Wiraswasta / Pedagang"
+    }
+    ```
+  - **Response `200 OK`**: Mengembalikan `is_biodata_filled: true`, `needs_biodata: false`, dan objek `user` terbaru.
+- **Perbarui Profil**: `PUT /api/v1/auth/me` *(Auth Required)* -> Juga mendukung pembaruan `tempat_tinggal`, `pendidikan_terakhir_orang_tua`, dan `pekerjaan_orang_tua`.
 
 ### 1.4. Logout
 - **Method & URL**: `POST /api/v1/auth/logout` *(Auth Required)*
@@ -177,7 +203,7 @@ Alur evaluasi dan pembelajaran SIKERA mengikuti protokol bertahap berurutan:
 
 ### 3.2. Detail Modul & Daftar Submateri
 - **Method & URL**: `GET /api/v1/modules/{id}` *(Auth Required)*
-- Setiap item `topics` memuat `order_index`, `has_pdf`, `pdf_url` (`/api/v1/modules/{id}/topic/{topicId}/pdf`), `pdf_original_name`, `pdf_size`, `video` (`position`, `youtube_video_id`, `youtube_embed_url`, `description`, atau `null`), `quiz` (`position`, `total_questions`, atau `null`), `is_completed`, dan `is_locked`.
+- Setiap item `topics` memuat `order_index`, `has_pdf`, `pdf_url` (`/api/v1/modules/{id}/topic/{topicId}/pdf`), `pdf_original_name`, `pdf_size`, `videos` (daftar video YouTube pendamping dengan `id`, `position`, `youtube_video_id`, `youtube_embed_url`, `description`, `order_index`), `video` (video pertama untuk kompatibilitas lama, atau `null`), `quiz` (`position`, `total_questions`, atau `null`), `is_completed`, dan `is_locked`.
 
 ### Banner Modul (Publik)
 - **Method & URL**: `GET /api/v1/modules/{id}/banner`
@@ -242,7 +268,7 @@ Alur evaluasi dan pembelajaran SIKERA mengikuti protokol bertahap berurutan:
 - **Method & URL Metadata**: `GET /api/v1/modules/{moduleId}/topic/{topicId}` *(Auth Required)*
 - **Method & URL Streaming PDF**: `GET /api/v1/modules/{moduleId}/topic/{topicId}/pdf` *(Auth Required, mengembalikan binary `application/pdf` dengan header CORS untuk pembaca flipbook)*
 - **Catatan**: Mengembalikan `403 Forbidden` apabila Pre-Test awal belum selesai (`lock_reason: "pretest_required"`, `requires_pretest: true`) atau modul sebelumnya belum tuntas (`lock_reason: "previous_module_incomplete"`, `requires_previous_module: true`). Saat seluruh subbab di semua modul aktif selesai dibaca, `posttest_gate.all_modules_completed_at` otomatis terisi.
-- Field `topic.video` dan `topic.quiz` hanya tersedia untuk materi PDF (`position`: `start`, `middle`, atau `end`); selain itu nilainya `null`.
+- Field `topic.videos` (array), `topic.video` (video pertama), dan `topic.quiz` hanya tersedia untuk materi PDF (`position`: `start`, `middle`, atau `end`); selain itu nilainya `[]` / `null`.
 - **Response Metadata `200 OK`**:
   ```json
   {
@@ -260,11 +286,23 @@ Alur evaluasi dan pembelajaran SIKERA mengikuti protokol bertahap berurutan:
         "pdf_size": 245760,
         "content_html": null,
         "video": {
+          "id": 1,
           "position": "middle",
           "youtube_video_id": "v3F4QW_h32M",
           "youtube_embed_url": "https://www.youtube.com/embed/v3F4QW_h32M",
-          "description": "Ringkasan penjelasan video anatomi organ reproduksi."
+          "description": "Ringkasan penjelasan video anatomi organ reproduksi.",
+          "order_index": 1
         },
+        "videos": [
+          {
+            "id": 1,
+            "position": "middle",
+            "youtube_video_id": "v3F4QW_h32M",
+            "youtube_embed_url": "https://www.youtube.com/embed/v3F4QW_h32M",
+            "description": "Ringkasan penjelasan video anatomi organ reproduksi.",
+            "order_index": 1
+          }
+        ],
         "quiz": null
       },
       "points_earned": 10,
@@ -294,10 +332,10 @@ Satu submateri PDF dapat memiliki satu kuis dengan maksimal 10 soal pilihan gand
 - Kedua endpoint mahasiswa mengembalikan `404` bila materi bukan PDF atau kuis belum tersedia, `403` bila Pre-Test belum selesai, dan `422` untuk jawaban tidak lengkap/tidak valid.
 
 ### Video Pendamping di Dalam Materi PDF
-Satu submateri PDF dapat memiliki maksimal satu video YouTube pendamping dengan titik kemunculan `start` (halaman `1`), `middle` (`ceil(jumlah_halaman / 2)`), atau `end` (halaman terakhir), serupa dengan kuis singkat. Menonton video tidak mengubah progres penyelesaian bacaan.
+Satu submateri PDF dapat memiliki 1 hingga 10 video YouTube pendamping, masing-masing dengan titik kemunculan `start` (halaman `1`), `middle` (`ceil(jumlah_halaman / 2)`), atau `end` (halaman terakhir), serupa dengan kuis singkat. Menonton video tidak mengubah progres penyelesaian bacaan.
 
-- **Ambil video mahasiswa**: `GET /api/v1/modules/{moduleId}/topic/{topicId}/video` *(Auth Required; mengikuti kunci Pre-Test dan urutan modul)*
-- **Response `200 OK`**: Mengembalikan `data.video` (`id`, `position`, `youtube_video_id`, `youtube_embed_url`, `description`).
+- **Ambil daftar video mahasiswa**: `GET /api/v1/modules/{moduleId}/topic/{topicId}/videos` (alias kompatibel: `/video`) *(Auth Required; mengikuti kunci Pre-Test dan urutan modul)*
+- **Response `200 OK`**: Mengembalikan `data.videos` (daftar video terurut berdasarkan `order_index`, berisi `id`, `position`, `youtube_video_id`, `youtube_embed_url`, `description`, `order_index`) serta `data.video` (video pertama).
 - Mengembalikan `404` bila subbab bukan PDF atau belum memiliki video, serta `403` bila modul masih terkunci.
 
 ### 3.6. Cek Status & Hitung Mundur 3 Hari Post-Test Terpadu
@@ -387,6 +425,8 @@ Satu submateri PDF dapat memiliki maksimal satu video YouTube pendamping dengan 
 - *Catatan migrasi*: Endpoint lama `GET/POST /api/v1/modules/{id}/posttest` mengembalikan `410 Gone` (`redirect_endpoint: "/api/v1/posttest"`).
 
 ### 3.9. Endpoint Khusus Admin (`/api/v1/admin/*`)
+> **Panduan Lengkap API Admin:** Lihat [API_ADMIN_DOCUMENTATION.md](API_ADMIN_DOCUMENTATION.md) untuk contoh payload, parameter query, respons JSON, aturan validasi, dan kode error lengkap seluruh 55 endpoint admin.
+
 Seluruh endpoint administrasi kini terpusat di bawah prefix `/api/v1/admin/` dan dilindungi middleware `auth:sanctum`, `can:use-active-account`, dan `can:access-admin` (`role = 'admin'`). Pengguna non-admin menerima `403 Forbidden`, sedangkan permintaan tanpa token menerima `401 Unauthorized`.
 
 - **Dashboard Admin**:
@@ -410,9 +450,11 @@ Seluruh endpoint administrasi kini terpusat di bawah prefix `/api/v1/admin/` dan
   - `PUT / PATCH /api/v1/admin/modules/{id}/topic/{topicId}` -> Perbarui kode/judul subbab dan opsional ganti `pdf_file`.
   - `DELETE /api/v1/admin/modules/{id}/topic/{topicId}` -> Hapus subbab materi dari modul terkait.
   - `PUT /api/v1/admin/modules/{id}/topics/reorder` -> Urutkan ulang `order_index` subbab dalam satu modul (`topic_ids[]`) tanpa mengubah `topic_code`.
-  - `GET /api/v1/admin/modules/{moduleId}/topic/{topicId}/video` -> Ambil konfigurasi video pendamping PDF.
-  - `PUT /api/v1/admin/modules/{moduleId}/topic/{topicId}/video` -> Buat atau perbarui video pendamping PDF (`position` = `start|middle|end`, `youtube_video_id`, opsional `description` maks. 5.000 karakter). Satu video per PDF.
-  - `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/video` -> Hapus video pendamping dari subbab.
+  - `GET /api/v1/admin/modules/{moduleId}/topic/{topicId}/videos` (alias `/video`) -> Ambil daftar video pendamping PDF.
+  - `PUT /api/v1/admin/modules/{moduleId}/topic/{topicId}/videos` (alias `/video`) -> Simpan/ganti 1 sampai 10 video pendamping PDF via payload `videos[]` (atau objek tunggal untuk kompatibilitas lama).
+  - `POST /api/v1/admin/modules/{moduleId}/topic/{topicId}/videos` -> Tambahkan satu video baru ke subbab PDF (maks. 10 video).
+  - `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/videos/{videoId}` -> Hapus satu video tertentu dari subbab.
+  - `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/video` -> Hapus seluruh video pendamping dari subbab.
   - `GET /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Ambil konfigurasi kuis, termasuk kunci jawaban.
   - `PUT /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Buat atau ganti konfigurasi kuis PDF (`position`, `questions[]`). Satu kuis per PDF.
   - `DELETE /api/v1/admin/modules/{moduleId}/topic/{topicId}/quiz` -> Hapus kuis dan riwayat percobaannya.
@@ -452,6 +494,18 @@ Seluruh endpoint administrasi kini terpusat di bawah prefix `/api/v1/admin/` dan
   - `PUT / PATCH /api/v1/admin/hotlines/{hotline}` -> Perbarui layanan rujukan.
   - `DELETE /api/v1/admin/hotlines/{hotline}` -> Hapus layanan rujukan.
   - Endpoint publik baca direktori layanan: `GET /api/v1/hotlines` (opsional `?category=...`, hanya menampilkan tautan `tel:` dan `wa.me` untuk nomor terverifikasi).
+- **Manajemen Dokumen Legal & PSP (Admin CRUD & Persetujuan Pengguna)**:
+  - **User (`auth:sanctum`)**:
+    - `GET /api/v1/legal-documents` -> Ambil daftar dokumen PDF (`terms_conditions`, `privacy_policy`, `informed_consent_psp`) beserta status persetujuan pengguna (`has_agreed_all`, `agreed_count`, `is_empty`, `missing_types`).
+    - `GET /api/v1/legal-documents/{identifier}` -> Detail 1 dokumen berdasarkan jenis (`terms_conditions`, `privacy_policy`, `informed_consent_psp`) atau ID.
+    - `GET /api/v1/legal-documents/{identifier}/pdf` -> Streaming berkas PDF inline (`application/pdf` dengan header CORS).
+    - `POST /api/v1/legal-documents/consent` -> Simpan persetujuan pengguna atas ketiga dokumen secara wajib (`agree_terms_conditions: true`, `agree_privacy_policy: true`, `agree_informed_consent_psp: true`, atau `agreed_types: ["terms_conditions", "privacy_policy", "informed_consent_psp"]`). Mengembalikan `201 Created` saat persetujuan penuh pertama kali, `200 OK` saat pembaruan, dan `422` bila kurang dari 3 dokumen disetujui atau dokumen belum lengkap.
+  - **Admin CRUD (`/api/v1/admin/legal-documents`)**:
+    - `GET /api/v1/admin/legal-documents` -> Daftar seluruh dokumen PDF legal & PSP beserta ringkasan kelengkapan dan jumlah pengguna yang menyetujui ketiganya.
+    - `POST /api/v1/admin/legal-documents` -> Unggah dokumen PDF (`multipart/form-data`: `type`, `title`, opsional `version`, `description`, wajib `pdf_file` `.pdf` maks. 20 MB).
+    - `GET /api/v1/admin/legal-documents/{legalDocument}` & `GET /api/v1/admin/legal-documents/{legalDocument}/pdf` -> Detail dan streaming PDF.
+    - `PUT / PATCH /api/v1/admin/legal-documents/{legalDocument}` (atau `POST` + `_method=PATCH` untuk mengganti berkas PDF via `multipart/form-data`) -> Perbarui metadata atau ganti berkas PDF.
+    - `DELETE /api/v1/admin/legal-documents/{legalDocument}` -> Hapus dokumen beserta berkas PDF terkait.
 
 ---
 

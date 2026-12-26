@@ -20,6 +20,7 @@ interface WelcomeTopic {
     code: string;
     title: string;
     has_video: boolean;
+    video_count?: number;
     has_quiz: boolean;
     has_pdf: boolean;
 }
@@ -576,7 +577,9 @@ export default function Welcome({
                                                                 </span>
                                                                 {topic.has_video && (
                                                                     <span className="rounded border border-rule bg-parchment px-1.5 py-0.5 text-ink-body dark:border-night-rule dark:bg-night-raised dark:text-night-body">
-                                                                        Video
+                                                                        {topic.video_count && topic.video_count > 1
+                                                                            ? `${topic.video_count} Video`
+                                                                            : 'Video'}
                                                                     </span>
                                                                 )}
                                                                 {topic.has_quiz && (

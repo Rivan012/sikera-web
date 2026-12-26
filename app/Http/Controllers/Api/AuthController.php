@@ -32,6 +32,9 @@ class AuthController extends Controller
             'prodi' => 'required|string',
             'fakultas' => 'nullable|string',
             'pendidikan_terakhir' => 'required|string',
+            'tempat_tinggal' => ['nullable', 'string', 'in:'.implode(',', User::TEMPAT_TINGGAL_OPTIONS)],
+            'pendidikan_terakhir_orang_tua' => 'nullable|string|max:100',
+            'pekerjaan_orang_tua' => 'nullable|string|max:150',
             'nim' => 'nullable|string|max:20',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:6|confirmed',
@@ -60,6 +63,9 @@ class AuthController extends Controller
             'prodi' => $request->prodi,
             'fakultas' => $request->fakultas ?? 'Universitas Bengkulu',
             'pendidikan_terakhir' => $request->pendidikan_terakhir,
+            'tempat_tinggal' => filled($request->tempat_tinggal) ? trim((string) $request->tempat_tinggal) : null,
+            'pendidikan_terakhir_orang_tua' => filled($request->pendidikan_terakhir_orang_tua) ? trim((string) $request->pendidikan_terakhir_orang_tua) : null,
+            'pekerjaan_orang_tua' => filled($request->pekerjaan_orang_tua) ? trim((string) $request->pekerjaan_orang_tua) : null,
             'is_biodata_filled' => true,
             'pretest_completed' => false,
             'posttest_completed' => false,
@@ -245,6 +251,7 @@ class AuthController extends Controller
             'data' => [
                 'token' => $token,
                 'token_type' => 'Bearer',
+                'needs_biodata' => $user->needsBiodata(),
                 'user' => $user,
             ],
         ]);
@@ -261,6 +268,44 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Data profil berhasil diambil.',
             'data' => [
+                'needs_biodata' => $user->needsBiodata(),
+                'user' => $user,
+            ],
+        ]);
+    }
+
+    /**
+     * Ambil Data & Opsi Formulir Biodata Mahasiswa (Setelah Login Google)
+     */
+    public function showBiodata(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data biodata berhasil dimuat.',
+            'data' => [
+                'is_biodata_filled' => (bool) $user->is_biodata_filled,
+                'needs_biodata' => $user->needsBiodata(),
+                'biodata' => [
+                    'name' => $user->name,
+                    'initials' => $user->initials,
+                    'usia' => $user->usia,
+                    'gender' => $user->gender,
+                    'agama' => $user->agama,
+                    'menarche_age' => $user->menarche_age,
+                    'nim' => $user->nim,
+                    'fakultas' => $user->fakultas,
+                    'prodi' => $user->prodi,
+                    'pendidikan_terakhir' => $user->pendidikan_terakhir,
+                    'tempat_tinggal' => $user->tempat_tinggal,
+                    'pendidikan_terakhir_orang_tua' => $user->pendidikan_terakhir_orang_tua,
+                    'pekerjaan_orang_tua' => $user->pekerjaan_orang_tua,
+                ],
+                'options' => [
+                    'tempat_tinggal' => User::TEMPAT_TINGGAL_OPTIONS,
+                    'pendidikan_terakhir_orang_tua' => User::PENDIDIKAN_ORANG_TUA_OPTIONS,
+                ],
                 'user' => $user,
             ],
         ]);
@@ -273,11 +318,14 @@ class AuthController extends Controller
     {
         $user = $request->user();
         $user->update($request->completedBiodata());
+        $user->refresh();
 
         return response()->json([
             'success' => true,
             'message' => 'Biodata berhasil diperbarui!',
             'data' => [
+                'is_biodata_filled' => (bool) $user->is_biodata_filled,
+                'needs_biodata' => $user->needsBiodata(),
                 'user' => $user,
             ],
         ]);

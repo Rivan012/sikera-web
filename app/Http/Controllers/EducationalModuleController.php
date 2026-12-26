@@ -6,6 +6,7 @@ use App\Http\Requests\StoreModuleTopicQuizAttemptRequest;
 use App\Models\EducationalModule;
 use App\Models\ModuleProgress;
 use App\Models\ModuleTopic;
+use App\Models\ModuleTopicVideo;
 use App\Services\EvaluationEligibilityService;
 use App\Services\ModuleTopicPdfService;
 use App\Services\ModuleTopicQuizService;
@@ -105,7 +106,7 @@ class EducationalModuleController extends Controller
     {
         $user = Auth::user();
         $module = EducationalModule::with([
-            'topics' => fn ($q) => $q->orderBy('order_index')->with('video:id,module_topic_id'),
+            'topics' => fn ($q) => $q->orderBy('order_index')->withCount('videos'),
         ])->findOrFail($id);
         $access = $eligibility->getModuleAccess($user, $module);
 
@@ -128,7 +129,8 @@ class EducationalModuleController extends Controller
             'order_index' => $topic->order_index,
             'has_pdf' => $topic->hasPdf(),
             'pdf_size_label' => $topic->formattedPdfSize(),
-            'has_video' => $topic->hasPdf() && $topic->video !== null,
+            'has_video' => $topic->hasPdf() && $topic->videos_count > 0,
+            'video_count' => $topic->hasPdf() ? $topic->videos_count : 0,
             'is_completed' => in_array($topic->id, $completedTopicIds, true),
         ]);
 
@@ -201,7 +203,8 @@ class EducationalModuleController extends Controller
         $hasPdfFile = $pdfService->exists($topic->pdf_path);
         $pdfUrl = $hasPdfFile ? route('modules.topic.pdf', [$module->id, $topic->id]) : null;
         $quiz = $hasPdfFile ? $topic->quiz()->with('questions')->first() : null;
-        $video = $hasPdfFile ? $topic->video()->first() : null;
+        $videos = $hasPdfFile ? $topic->videos()->get() : collect();
+        $firstVideo = $videos->first();
         $latestQuizAttempt = $quiz?->attempts()
             ->where('user_id', $user->id)
             ->orderByDesc('submitted_at')
@@ -245,11 +248,20 @@ class EducationalModuleController extends Controller
             ] : null,
             'hasPdfFile' => $hasPdfFile,
             'pdfUrl' => $pdfUrl,
-            'video' => $video ? [
-                'position' => $video->position,
-                'youtube_video_id' => $video->youtube_video_id,
-                'description' => $video->description,
+            'video' => $firstVideo ? [
+                'id' => $firstVideo->id,
+                'position' => $firstVideo->position,
+                'youtube_video_id' => $firstVideo->youtube_video_id,
+                'description' => $firstVideo->description,
+                'order_index' => $firstVideo->order_index,
             ] : null,
+            'videos' => $videos->map(fn (ModuleTopicVideo $item): array => [
+                'id' => $item->id,
+                'position' => $item->position,
+                'youtube_video_id' => $item->youtube_video_id,
+                'description' => $item->description,
+                'order_index' => $item->order_index,
+            ])->values(),
             'quiz' => $quiz ? [
                 'position' => $quiz->position,
                 'questions' => $quiz->questions->map(fn ($question): array => [

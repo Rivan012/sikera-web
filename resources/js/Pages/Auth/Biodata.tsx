@@ -11,9 +11,13 @@ import {
     DAFTAR_AGAMA,
     DAFTAR_FAKULTAS_PER_KAMPUS,
     DAFTAR_JENJANG_PENDIDIKAN,
+    DAFTAR_PENDIDIKAN_ORANG_TUA,
+    DAFTAR_TEMPAT_TINGGAL,
+    SARAN_PEKERJAAN_ORANG_TUA,
 } from '@/constants/akademik';
 import AuthLayout from '@/layouts/AuthLayout';
 import type { AuthUser } from '@/types/sikera';
+import { cn } from '@/utils';
 
 interface BiodataProps {
     user: AuthUser;
@@ -31,6 +35,9 @@ export default function Biodata({ user }: BiodataProps) {
         fakultas: user.fakultas ?? '',
         prodi: user.prodi ?? '',
         pendidikan_terakhir: user.pendidikan_terakhir ?? 'SMA/SMK/MA/Sederajat',
+        tempat_tinggal: user.tempat_tinggal ?? '',
+        pendidikan_terakhir_orang_tua: user.pendidikan_terakhir_orang_tua ?? '',
+        pekerjaan_orang_tua: user.pekerjaan_orang_tua ?? '',
     });
 
     const handleSubmit = (event: FormEvent) => {
@@ -208,6 +215,96 @@ export default function Biodata({ user }: BiodataProps) {
                             </Select>
                             <FieldError message={form.errors.pendidikan_terakhir} />
                         </div>
+
+                        <fieldset className="flex flex-col gap-4 border-t border-slate-200 pt-5 dark:border-slate-700">
+                            <legend className="pr-3 text-sm font-bold text-slate-900 dark:text-white">
+                                Informasi Tempat Tinggal &amp; Orang Tua
+                            </legend>
+
+                            <div className="flex flex-col gap-1.5">
+                                <span id="bio-tempat-tinggal-label" className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                    Tempat Tinggal Saat Ini *
+                                </span>
+                                <div
+                                    role="radiogroup"
+                                    aria-labelledby="bio-tempat-tinggal-label"
+                                    className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                                >
+                                    {DAFTAR_TEMPAT_TINGGAL.map((item) => {
+                                        const active = form.data.tempat_tinggal === item.value;
+                                        return (
+                                            <label
+                                                key={item.value}
+                                                className={cn(
+                                                    'flex min-h-11 items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm font-medium transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-700 dark:focus-within:outline-teal-400',
+                                                    active
+                                                        ? 'border-teal-700 bg-teal-50 text-slate-900 dark:border-teal-400 dark:bg-teal-950/50 dark:text-white'
+                                                        : 'border-control-border bg-white text-slate-800 hover:bg-slate-50 dark:border-night-control dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800',
+                                                )}
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="tempat_tinggal"
+                                                    value={item.value}
+                                                    required
+                                                    checked={active}
+                                                    aria-invalid={Boolean(form.errors.tempat_tinggal)}
+                                                    onChange={() => form.setData('tempat_tinggal', item.value)}
+                                                    className="size-4 shrink-0 border-control-border text-teal-700"
+                                                />
+                                                <span>{item.label}</span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                                <FieldError message={form.errors.tempat_tinggal} />
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="bio-pendidikan-ortu">Pendidikan Terakhir Orang Tua *</Label>
+                                    <Select
+                                        id="bio-pendidikan-ortu"
+                                        name="pendidikan_terakhir_orang_tua"
+                                        required
+                                        value={form.data.pendidikan_terakhir_orang_tua}
+                                        aria-invalid={Boolean(form.errors.pendidikan_terakhir_orang_tua)}
+                                        aria-describedby={form.errors.pendidikan_terakhir_orang_tua ? 'bio-pendidikan-ortu-error' : undefined}
+                                        onChange={(e) => form.setData('pendidikan_terakhir_orang_tua', e.target.value)}
+                                    >
+                                        <option value="">Pilih pendidikan terakhir orang tua</option>
+                                        {DAFTAR_PENDIDIKAN_ORANG_TUA.map((item) => (
+                                            <option key={item} value={item}>
+                                                {item}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                    <FieldError id="bio-pendidikan-ortu-error" message={form.errors.pendidikan_terakhir_orang_tua} />
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="bio-pekerjaan-ortu">Pekerjaan Orang Tua *</Label>
+                                    <Input
+                                        id="bio-pekerjaan-ortu"
+                                        name="pekerjaan_orang_tua"
+                                        list="bio-daftar-pekerjaan-ortu"
+                                        required
+                                        maxLength={150}
+                                        value={form.data.pekerjaan_orang_tua}
+                                        placeholder="Contoh: Wiraswasta / PNS / Petani"
+                                        aria-invalid={Boolean(form.errors.pekerjaan_orang_tua)}
+                                        aria-describedby={form.errors.pekerjaan_orang_tua ? 'bio-pekerjaan-ortu-error' : undefined}
+                                        onChange={(e) => form.setData('pekerjaan_orang_tua', e.target.value)}
+                                    />
+                                    <datalist id="bio-daftar-pekerjaan-ortu">
+                                        {SARAN_PEKERJAAN_ORANG_TUA.map((job) => (
+                                            <option key={job} value={job} />
+                                        ))}
+                                    </datalist>
+                                    <FieldError id="bio-pekerjaan-ortu-error" message={form.errors.pekerjaan_orang_tua} />
+                                </div>
+                            </div>
+                        </fieldset>
 
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-700">
                             <Button type="button" variant="outline" onClick={() => router.post('/logout')}>

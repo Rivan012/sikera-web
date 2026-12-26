@@ -16,6 +16,7 @@ interface ShowTopicItem {
     has_pdf: boolean;
     pdf_size_label: string | null;
     has_video: boolean;
+    video_count?: number;
     is_completed: boolean;
 }
 
@@ -215,7 +216,11 @@ export default function Show({
                                                     <Badge color="gray" size="sm">Teks Materi</Badge>
                                                 )}
                                                 {topic.has_video && (
-                                                    <Badge color="info" size="sm">Video Pendamping</Badge>
+                                                    <Badge color="info" size="sm">
+                                                        {topic.video_count && topic.video_count > 1
+                                                            ? `${topic.video_count} Video Pendamping`
+                                                            : 'Video Pendamping'}
+                                                    </Badge>
                                                 )}
                                                 {topic.is_completed && <Badge color="success" size="sm">Sudah Dibaca</Badge>}
                                             </div>

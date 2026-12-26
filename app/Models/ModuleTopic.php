@@ -59,11 +59,19 @@ class ModuleTopic extends Model
     }
 
     /**
+     * @return HasMany<ModuleTopicVideo, $this>
+     */
+    public function videos(): HasMany
+    {
+        return $this->hasMany(ModuleTopicVideo::class)->orderBy('order_index')->orderBy('id');
+    }
+
+    /**
      * @return HasOne<ModuleTopicVideo, $this>
      */
     public function video(): HasOne
     {
-        return $this->hasOne(ModuleTopicVideo::class);
+        return $this->hasOne(ModuleTopicVideo::class)->orderBy('order_index')->orderBy('id');
     }
 
     public function hasPdf(): bool

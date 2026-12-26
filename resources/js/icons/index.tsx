@@ -368,3 +368,12 @@ export function ExternalLinkIcon({ className = 'size-4', ...props }: IconProps) 
         </svg>
     );
 }
+
+export function ShieldCheckIcon({ className = 'size-5', ...props }: IconProps) {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true" {...props}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3v5c0 4.97-3.05 9.19-7 10-3.95-.81-7-5.03-7-10V6l7-3z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4" />
+        </svg>
+    );
+}

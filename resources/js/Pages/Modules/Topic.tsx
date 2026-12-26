@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -68,6 +68,30 @@ interface TopicNavItem {
     title: string;
 }
 
+interface TopicVideoItem {
+    id: number;
+    position: QuizPosition;
+    youtube_video_id: string;
+    description: string | null;
+    order_index: number;
+}
+
+function formatPositionPhrase(position: QuizPosition): string {
+    return position === 'start'
+        ? 'awal materi'
+        : position === 'middle'
+            ? 'tengah materi'
+            : 'akhir materi';
+}
+
+function formatPositionShort(position: QuizPosition): string {
+    return position === 'start'
+        ? 'Awal'
+        : position === 'middle'
+            ? 'Tengah'
+            : 'Akhir';
+}
+
 interface ModuleTopicPageProps {
     module: {
         id: number;
@@ -83,11 +107,8 @@ interface ModuleTopicPageProps {
         pdf_version?: string;
         content_html: string | null;
     };
-    video: {
-        position: QuizPosition;
-        youtube_video_id: string;
-        description: string | null;
-    } | null;
+    video: TopicVideoItem | null;
+    videos?: TopicVideoItem[];
     quiz: {
         position: QuizPosition;
         questions: StudentQuizQuestion[];
@@ -121,13 +142,25 @@ export default function Topic({
     hasPdfFile,
     pdfUrl,
     video,
+    videos,
     quiz,
     latestQuizAttempt,
     quizResult: initialQuizResult,
     posttestGate,
 }: ModuleTopicPageProps) {
+    const topicVideos = useMemo<TopicVideoItem[]>(() => {
+        if (videos && videos.length > 0) {
+            return videos;
+        }
+        if (video) {
+            return [video];
+        }
+        return [];
+    }, [video, videos]);
+
     const quizForm = useForm<{ answers: Record<string, string> }>({ answers: {} });
-    const [videoReached, setVideoReached] = useState(false);
+    const [reachedVideoIds, setReachedVideoIds] = useState<number[]>([]);
+    const [activeVideoId, setActiveVideoId] = useState<number | null>(null);
     const [videoOpen, setVideoOpen] = useState(false);
     const [videoLoaded, setVideoLoaded] = useState(false);
     const [videoLoadSlow, setVideoLoadSlow] = useState(false);
@@ -136,13 +169,61 @@ export default function Topic({
     const [lastQuizResult, setLastQuizResult] = useState<StudentQuizResult | null>(initialQuizResult);
     const [quizResultError, setQuizResultError] = useState<string | null>(null);
     const wasAutoOpened = useRef(false);
-    const wasVideoAutoOpened = useRef(false);
+    const autoOpenedVideoIds = useRef<Set<number>>(new Set());
+
+    useEffect(() => {
+        setReachedVideoIds([]);
+        setActiveVideoId(null);
+        setVideoOpen(false);
+        setVideoLoaded(false);
+        setVideoLoadSlow(false);
+        setQuizReached(false);
+        setQuizOpen(false);
+        setLastQuizResult(initialQuizResult);
+        setQuizResultError(null);
+        wasAutoOpened.current = false;
+        autoOpenedVideoIds.current = new Set();
+    }, [initialQuizResult, topic.id]);
+
+    const reachedVideos = useMemo(
+        () => topicVideos.filter((item) => reachedVideoIds.includes(item.id)),
+        [reachedVideoIds, topicVideos],
+    );
+
+    const activeVideo = useMemo(
+        () => reachedVideos.find((item) => item.id === activeVideoId)
+            ?? topicVideos.find((item) => item.id === activeVideoId)
+            ?? reachedVideos[0]
+            ?? null,
+        [activeVideoId, reachedVideos, topicVideos],
+    );
+
+    const activeVideoIndex = useMemo(
+        () => (activeVideo ? reachedVideos.findIndex((item) => item.id === activeVideo.id) : -1),
+        [activeVideo, reachedVideos],
+    );
 
     const handleVideoOpenChange = useCallback((open: boolean) => {
         setVideoOpen(open);
         setVideoLoaded(false);
         setVideoLoadSlow(false);
     }, []);
+
+    const openVideoModal = useCallback((targetVideoId: number) => {
+        setActiveVideoId(targetVideoId);
+        setVideoOpen(true);
+        setVideoLoaded(false);
+        setVideoLoadSlow(false);
+    }, []);
+
+    const selectModalVideo = useCallback((targetVideoId: number) => {
+        if (targetVideoId === activeVideoId) {
+            return;
+        }
+        setActiveVideoId(targetVideoId);
+        setVideoLoaded(false);
+        setVideoLoadSlow(false);
+    }, [activeVideoId]);
 
     useEffect(() => {
         if (!videoOpen || videoLoaded) {
@@ -154,7 +235,7 @@ export default function Topic({
         }, 8000);
 
         return () => window.clearTimeout(timer);
-    }, [videoLoaded, videoOpen]);
+    }, [activeVideoId, videoLoaded, videoOpen]);
 
     const handleVisiblePagesChange = useCallback((firstPage: number, lastPage: number, totalPages: number) => {
         if (totalPages < 1) {
@@ -183,16 +264,32 @@ export default function Topic({
             }
         }
 
-        if (video && isPositionVisible(video.position)) {
-            setVideoReached(true);
-            if (!wasVideoAutoOpened.current) {
-                wasVideoAutoOpened.current = true;
+        const visibleVideos = topicVideos.filter((item) => isPositionVisible(item.position));
+        if (visibleVideos.length > 0) {
+            const visibleIds = visibleVideos.map((item) => item.id);
+            setReachedVideoIds((prev) => {
+                const nextSet = new Set(prev);
+                let changed = false;
+                for (const id of visibleIds) {
+                    if (!nextSet.has(id)) {
+                        nextSet.add(id);
+                        changed = true;
+                    }
+                }
+                return changed ? Array.from(nextSet) : prev;
+            });
+
+            const unopenedVisibleVideos = visibleVideos.filter((item) => !autoOpenedVideoIds.current.has(item.id));
+            if (unopenedVisibleVideos.length > 0) {
+                for (const item of unopenedVisibleVideos) {
+                    autoOpenedVideoIds.current.add(item.id);
+                }
                 if (!quizAutoOpening) {
-                    handleVideoOpenChange(true);
+                    openVideoModal(unopenedVisibleVideos[0].id);
                 }
             }
         }
-    }, [handleVideoOpenChange, latestQuizAttempt, quiz, video]);
+    }, [latestQuizAttempt, openVideoModal, quiz, topicVideos]);
 
     const submitQuiz = (event: FormEvent) => {
         event.preventDefault();
@@ -216,17 +313,7 @@ export default function Topic({
         setQuizOpen(true);
     };
 
-    const positionLabel = quiz?.position === 'start'
-        ? 'awal materi'
-        : quiz?.position === 'middle'
-            ? 'tengah materi'
-            : 'akhir materi';
-
-    const videoPositionLabel = video?.position === 'start'
-        ? 'awal materi'
-        : video?.position === 'middle'
-            ? 'tengah materi'
-            : 'akhir materi';
+    const positionLabel = quiz?.position ? formatPositionPhrase(quiz.position) : 'akhir materi';
 
     return (
         <AppLayout
@@ -324,7 +411,7 @@ export default function Topic({
                     </Card>
                 )}
 
-                {video && videoReached && (
+                {reachedVideos.length === 1 && (
                     <Card className="border-teal-200 bg-teal-50/70 dark:border-teal-800 dark:bg-slate-900">
                         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex flex-col gap-1">
@@ -332,27 +419,112 @@ export default function Topic({
                                     Video materi tersedia
                                 </h2>
                                 <p className="text-sm text-slate-700 dark:text-slate-200">
-                                    Video berada di {videoPositionLabel}. Kamu bisa menontonnya sekarang atau membukanya kembali nanti.
+                                    Video berada di {formatPositionPhrase(reachedVideos[0].position)}. Kamu bisa menontonnya sekarang atau membukanya kembali nanti.
                                 </p>
                             </div>
-                            <Button variant="default" onClick={() => handleVideoOpenChange(true)} className="w-full sm:w-auto">
+                            <Button
+                                variant="default"
+                                onClick={() => openVideoModal(reachedVideos[0].id)}
+                                className="w-full sm:w-auto"
+                            >
                                 Tonton video
                             </Button>
                         </CardContent>
                     </Card>
                 )}
 
-                {video && (
+                {reachedVideos.length > 1 && (
+                    <Card className="border-teal-200 bg-teal-50/70 dark:border-teal-800 dark:bg-slate-900">
+                        <CardContent className="flex flex-col gap-4">
+                            <div className="flex flex-col gap-1">
+                                <h2 className="text-sm font-bold text-teal-900 dark:text-teal-100">
+                                    {reachedVideos.length} video materi tersedia
+                                </h2>
+                                <p className="text-sm text-slate-700 dark:text-slate-200">
+                                    Pilih video pendamping di bawah ini untuk menontonnya kembali kapan saja.
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                {reachedVideos.map((item, idx) => (
+                                    <div
+                                        key={item.id}
+                                        className="flex flex-col justify-between gap-3 rounded-lg border border-teal-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800/80"
+                                    >
+                                        <div className="flex flex-col gap-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="text-sm font-bold text-slate-900 dark:text-white">
+                                                    Video {idx + 1}
+                                                </span>
+                                                <Badge color="info" size="sm">
+                                                    {formatPositionShort(item.position)} materi
+                                                </Badge>
+                                            </div>
+                                            {item.description && (
+                                                <p className="line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                                                    {item.description}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Button
+                                            variant="default"
+                                            size="sm"
+                                            onClick={() => openVideoModal(item.id)}
+                                            className="w-full sm:w-auto sm:self-start"
+                                        >
+                                            Tonton video {idx + 1}
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
+
+                {activeVideo && (
                     <Dialog open={videoOpen} onOpenChange={handleVideoOpenChange}>
                         <DialogContent className="sm:max-w-3xl">
                             <DialogHeader>
-                                <DialogTitle>Video materi: {topic.title}</DialogTitle>
+                                <DialogTitle>
+                                    {reachedVideos.length > 1 && activeVideoIndex >= 0
+                                        ? `Video ${activeVideoIndex + 1} dari ${reachedVideos.length}: ${topic.title}`
+                                        : `Video materi: ${topic.title}`}
+                                </DialogTitle>
                                 <DialogDescription>
-                                    Video pendamping berada di {videoPositionLabel}.
+                                    Video pendamping berada di {formatPositionPhrase(activeVideo.position)}.
                                 </DialogDescription>
                             </DialogHeader>
 
                             <div className="flex flex-col gap-4">
+                                {reachedVideos.length > 1 && (
+                                    <div
+                                        role="group"
+                                        aria-label="Pilih video materi"
+                                        className="flex flex-wrap gap-2"
+                                    >
+                                        {reachedVideos.map((item, idx) => {
+                                            const isActive = item.id === activeVideo.id;
+                                            return (
+                                                <button
+                                                    key={item.id}
+                                                    type="button"
+                                                    aria-pressed={isActive}
+                                                    onClick={() => selectModalVideo(item.id)}
+                                                    className={cn(
+                                                        'inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 dark:focus-visible:outline-teal-400',
+                                                        isActive
+                                                            ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-400 dark:bg-teal-400 dark:text-slate-950'
+                                                            : 'border-control-border bg-white text-slate-800 hover:bg-slate-100 dark:border-night-control dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
+                                                    )}
+                                                >
+                                                    <span>Video {idx + 1}</span>
+                                                    <span className="font-normal">({formatPositionShort(item.position)})</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+
                                 {videoOpen && (
                                     <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 dark:border-slate-700">
                                         {!videoLoaded && (
@@ -365,8 +537,13 @@ export default function Topic({
                                             </div>
                                         )}
                                         <iframe
-                                            src={`https://www.youtube.com/embed/${video.youtube_video_id}`}
-                                            title={`Video materi ${topic.title}`}
+                                            key={activeVideo.id}
+                                            src={`https://www.youtube.com/embed/${activeVideo.youtube_video_id}`}
+                                            title={
+                                                reachedVideos.length > 1 && activeVideoIndex >= 0
+                                                    ? `Video ${activeVideoIndex + 1} materi ${topic.title}`
+                                                    : `Video materi ${topic.title}`
+                                            }
                                             width={960}
                                             height={540}
                                             onLoad={() => {
@@ -396,13 +573,13 @@ export default function Topic({
                                     Jika pemutar dibatasi oleh pemilik video atau tidak tampil di perangkatmu, buka langsung melalui tombol Buka di YouTube.
                                 </p>
 
-                                {video.description && (
+                                {activeVideo.description && (
                                     <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/60">
                                         <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                                             Deskripsi Video
                                         </h3>
                                         <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                                            {video.description}
+                                            {activeVideo.description}
                                         </p>
                                     </div>
                                 )}
@@ -410,13 +587,31 @@ export default function Topic({
 
                             <DialogFooter>
                                 <a
-                                    href={`https://www.youtube.com/watch?v=${video.youtube_video_id}`}
+                                    href={`https://www.youtube.com/watch?v=${activeVideo.youtube_video_id}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className={cn(buttonVariants({ variant: 'outline' }), 'sm:mr-auto')}
                                 >
                                     Buka di YouTube
                                 </a>
+                                {reachedVideos.length > 1 && activeVideoIndex > 0 && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => selectModalVideo(reachedVideos[activeVideoIndex - 1].id)}
+                                    >
+                                        Video sebelumnya
+                                    </Button>
+                                )}
+                                {reachedVideos.length > 1 && activeVideoIndex >= 0 && activeVideoIndex < reachedVideos.length - 1 && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => selectModalVideo(reachedVideos[activeVideoIndex + 1].id)}
+                                    >
+                                        Video berikutnya
+                                    </Button>
+                                )}
                                 <Button type="button" variant="default" onClick={() => handleVideoOpenChange(false)}>
                                     Tutup
                                 </Button>

@@ -91,6 +91,9 @@ class AdminUserController extends Controller
             'prodi' => 'nullable|string|max:255',
             'fakultas' => 'nullable|string|max:255',
             'pendidikan_terakhir' => 'nullable|string|max:100',
+            'tempat_tinggal' => ['nullable', 'string', Rule::in(User::TEMPAT_TINGGAL_OPTIONS)],
+            'pendidikan_terakhir_orang_tua' => 'nullable|string|max:100',
+            'pekerjaan_orang_tua' => 'nullable|string|max:150',
             'points' => 'nullable|integer|min:0',
             'is_biodata_filled' => 'nullable|boolean',
             'pretest_completed' => 'nullable|boolean',
@@ -114,6 +117,9 @@ class AdminUserController extends Controller
             'prodi' => $validated['prodi'] ?? null,
             'fakultas' => $validated['fakultas'] ?? null,
             'pendidikan_terakhir' => $validated['pendidikan_terakhir'] ?? null,
+            'tempat_tinggal' => $validated['tempat_tinggal'] ?? null,
+            'pendidikan_terakhir_orang_tua' => $validated['pendidikan_terakhir_orang_tua'] ?? null,
+            'pekerjaan_orang_tua' => $validated['pekerjaan_orang_tua'] ?? null,
             'points' => $validated['points'] ?? 0,
             'is_biodata_filled' => $request->boolean('is_biodata_filled'),
             'pretest_completed' => $request->boolean('pretest_completed'),
@@ -141,6 +147,9 @@ class AdminUserController extends Controller
             'prodi' => 'nullable|string|max:255',
             'fakultas' => 'nullable|string|max:255',
             'pendidikan_terakhir' => 'nullable|string|max:100',
+            'tempat_tinggal' => ['nullable', 'string', Rule::in(User::TEMPAT_TINGGAL_OPTIONS)],
+            'pendidikan_terakhir_orang_tua' => 'nullable|string|max:100',
+            'pekerjaan_orang_tua' => 'nullable|string|max:150',
             'points' => 'nullable|integer|min:0',
             'is_biodata_filled' => 'nullable|boolean',
             'pretest_completed' => 'nullable|boolean',
@@ -163,6 +172,9 @@ class AdminUserController extends Controller
         $user->prodi = $validated['prodi'] ?? null;
         $user->fakultas = $validated['fakultas'] ?? null;
         $user->pendidikan_terakhir = $validated['pendidikan_terakhir'] ?? null;
+        $user->tempat_tinggal = $validated['tempat_tinggal'] ?? null;
+        $user->pendidikan_terakhir_orang_tua = $validated['pendidikan_terakhir_orang_tua'] ?? null;
+        $user->pekerjaan_orang_tua = $validated['pekerjaan_orang_tua'] ?? null;
         $user->points = $validated['points'] ?? 0;
         $user->is_biodata_filled = $request->boolean('is_biodata_filled');
         $user->pretest_completed = $request->boolean('pretest_completed');

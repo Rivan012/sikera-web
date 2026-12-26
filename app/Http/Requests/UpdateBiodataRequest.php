@@ -12,7 +12,7 @@ class UpdateBiodataRequest extends UpdateProfileRequest
     {
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            ...$this->biodataRules(true),
+            ...$this->biodataRules(true, true),
         ];
     }
 

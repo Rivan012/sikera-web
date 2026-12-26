@@ -18,6 +18,9 @@ class ProfileTest extends TestCase
             'name' => 'Dewi Anggraini', 'initials' => 'DA', 'email' => $user->email,
             'nim' => 'a123', 'usia' => 20, 'gender' => 'P', 'agama' => 'Islam',
             'prodi' => 'Farmasi', 'fakultas' => 'MIPA', 'pendidikan_terakhir' => 'SMA',
+            'tempat_tinggal' => User::TEMPAT_TINGGAL_KOS,
+            'pendidikan_terakhir_orang_tua' => 'Sarjana (S1)',
+            'pekerjaan_orang_tua' => 'Wiraswasta / Pedagang',
             'menarche_age' => 12, 'avatar' => 'https://example.test/foto.jpg',
         ];
     }
@@ -51,6 +54,9 @@ class ProfileTest extends TestCase
                 ->component('Profile/Edit')
                 ->where('user.nim', 'A123')
                 ->where('user.fakultas', 'MIPA')
+                ->where('user.tempat_tinggal', User::TEMPAT_TINGGAL_KOS)
+                ->where('user.pendidikan_terakhir_orang_tua', 'Sarjana (S1)')
+                ->where('user.pekerjaan_orang_tua', 'Wiraswasta / Pedagang')
             );
         $this->assertDatabaseHas('users', [...$data, 'id' => $user->id, 'nim' => 'A123', 'is_biodata_filled' => true]);
     }
@@ -59,18 +65,97 @@ class ProfileTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'mahasiswa']);
         $this->withToken($user->createToken('test')->plainTextToken);
-        $core = ['usia' => 19, 'gender' => 'P', 'agama' => 'Islam', 'prodi' => 'Farmasi', 'pendidikan_terakhir' => 'SMA'];
+
+        $this->getJson('/api/v1/auth/biodata')
+            ->assertOk()
+            ->assertJsonPath('data.is_biodata_filled', false)
+            ->assertJsonPath('data.needs_biodata', true)
+            ->assertJsonPath('data.options.tempat_tinggal', User::TEMPAT_TINGGAL_OPTIONS);
+
+        $core = [
+            'usia' => 19,
+            'gender' => 'P',
+            'agama' => 'Islam',
+            'prodi' => 'Farmasi',
+            'pendidikan_terakhir' => 'SMA',
+            'tempat_tinggal' => User::TEMPAT_TINGGAL_KOS,
+            'pendidikan_terakhir_orang_tua' => 'Sarjana (S1)',
+            'pekerjaan_orang_tua' => 'PNS / ASN',
+        ];
         $this->putJson('/api/v1/auth/biodata', [
             ...$core, 'name' => 'Dewi', 'nim' => 'a123', 'menarche_age' => 12, 'fakultas' => 'MIPA',
             'initials' => 'DA', 'role' => 'admin', 'email' => 'other@example.test',
-        ])->assertOk()->assertJsonPath('data.user.is_biodata_filled', true);
+        ])->assertOk()
+            ->assertJsonPath('data.is_biodata_filled', true)
+            ->assertJsonPath('data.needs_biodata', false)
+            ->assertJsonPath('data.user.is_biodata_filled', true)
+            ->assertJsonPath('data.user.tempat_tinggal', User::TEMPAT_TINGGAL_KOS)
+            ->assertJsonPath('data.user.pendidikan_terakhir_orang_tua', 'Sarjana (S1)')
+            ->assertJsonPath('data.user.pekerjaan_orang_tua', 'PNS / ASN');
 
-        $this->putJson('/api/v1/auth/biodata', [...$core, 'fakultas' => null, 'usia' => 20])
-            ->assertOk()->assertJsonPath('data.user.usia', 20);
-        $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.user.nim', 'A123')
-            ->assertJsonPath('data.user.menarche_age', 12)->assertJsonPath('data.user.name', 'Dewi')
-            ->assertJsonPath('data.user.fakultas', 'MIPA')->assertJsonPath('data.user.initials', 'DA')
-            ->assertJsonPath('data.user.email', $user->email)->assertJsonPath('data.user.role', 'mahasiswa');
+        $this->postJson('/api/v1/auth/biodata', [
+            ...$core,
+            'fakultas' => null,
+            'usia' => 20,
+            'tempat_tinggal' => User::TEMPAT_TINGGAL_KELUARGA,
+            'pekerjaan_orang_tua' => 'Petani / Pekebun',
+        ])->assertOk()
+            ->assertJsonPath('data.user.usia', 20)
+            ->assertJsonPath('data.user.tempat_tinggal', User::TEMPAT_TINGGAL_KELUARGA)
+            ->assertJsonPath('data.user.pekerjaan_orang_tua', 'Petani / Pekebun');
+
+        $this->getJson('/api/v1/auth/me')->assertOk()
+            ->assertJsonPath('data.needs_biodata', false)
+            ->assertJsonPath('data.user.nim', 'A123')
+            ->assertJsonPath('data.user.menarche_age', 12)
+            ->assertJsonPath('data.user.name', 'Dewi')
+            ->assertJsonPath('data.user.fakultas', 'MIPA')
+            ->assertJsonPath('data.user.initials', 'DA')
+            ->assertJsonPath('data.user.tempat_tinggal', User::TEMPAT_TINGGAL_KELUARGA)
+            ->assertJsonPath('data.user.pendidikan_terakhir_orang_tua', 'Sarjana (S1)')
+            ->assertJsonPath('data.user.pekerjaan_orang_tua', 'Petani / Pekebun')
+            ->assertJsonPath('data.user.email', $user->email)
+            ->assertJsonPath('data.user.role', 'mahasiswa');
+    }
+
+    public function test_biodata_requires_valid_residence_and_parent_fields_on_web_and_api(): void
+    {
+        $user = User::factory()->create(['role' => 'mahasiswa', 'is_biodata_filled' => false]);
+        $base = [
+            'usia' => 19,
+            'gender' => 'P',
+            'agama' => 'Islam',
+            'prodi' => 'Farmasi',
+            'pendidikan_terakhir' => 'SMA/SMK/MA/Sederajat',
+        ];
+
+        $this->actingAs($user)
+            ->from('/biodata')
+            ->post('/biodata', $base)
+            ->assertRedirect('/biodata')
+            ->assertSessionHasErrors([
+                'tempat_tinggal',
+                'pendidikan_terakhir_orang_tua',
+                'pekerjaan_orang_tua',
+            ]);
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'is_biodata_filled' => false]);
+
+        $token = $user->createToken('test')->plainTextToken;
+
+        $this->withToken($token)->postJson('/api/v1/auth/biodata', [
+            ...$base,
+            'tempat_tinggal' => 'Rumah Teman',
+            'pendidikan_terakhir_orang_tua' => '   ',
+            'pekerjaan_orang_tua' => '   ',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'tempat_tinggal' => 'Pilih tempat tinggal saat ini antara Kos/Kontrakan/Asrama atau Bersama Orang Tua/Keluarga.',
+                'pendidikan_terakhir_orang_tua',
+                'pekerjaan_orang_tua',
+            ]);
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'is_biodata_filled' => false]);
     }
 
     public function test_invalid_biodata_does_not_mark_onboarding_complete(): void

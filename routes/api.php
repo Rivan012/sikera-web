@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AdminDashboardApiController;
 use App\Http\Controllers\Api\AdminEvaluationApiController;
 use App\Http\Controllers\Api\AdminHotlineApiController;
+use App\Http\Controllers\Api\AdminLegalDocumentApiController;
 use App\Http\Controllers\Api\AdminModuleApiController;
 use App\Http\Controllers\Api\AdminPosterApiController;
 use App\Http\Controllers\Api\AdminRatingApiController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EvaluationApiController;
 use App\Http\Controllers\Api\GamificationController;
 use App\Http\Controllers\Api\HotlineController;
+use App\Http\Controllers\Api\LegalDocumentApiController;
 use App\Http\Controllers\Api\ModuleController;
 use App\Http\Controllers\Api\ModuleTopicQuizController;
 use App\Http\Controllers\Api\ModuleTopicVideoController;
@@ -68,7 +70,8 @@ Route::prefix('v1')->group(function () {
         Route::prefix('auth')->group(function () {
             Route::get('/me', [AuthController::class, 'me']);
             Route::put('/me', [ProfileController::class, 'updateApi']);
-            Route::put('/biodata', [AuthController::class, 'updateBiodata']);
+            Route::get('/biodata', [AuthController::class, 'showBiodata']);
+            Route::match(['put', 'post'], '/biodata', [AuthController::class, 'updateBiodata']);
             Route::post('/logout', [AuthController::class, 'logout']);
         });
 
@@ -86,6 +89,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/{id}/topic/{topicId}/quiz', [ModuleTopicQuizController::class, 'showForStudent']);
             Route::post('/{id}/topic/{topicId}/quiz/attempts', [ModuleTopicQuizController::class, 'submitAttempt']);
             Route::get('/{id}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'showForStudent']);
+            Route::get('/{id}/topic/{topicId}/videos', [ModuleTopicVideoController::class, 'showForStudent']);
             Route::get('/{id}/posttest', [ModuleController::class, 'getPosttestQuestions']);
             Route::post('/{id}/posttest', [ModuleController::class, 'submitPosttest']);
         });
@@ -141,6 +145,14 @@ Route::prefix('v1')->group(function () {
         // 4.8 Rating Aplikasi (1 rating per pengguna, rentang 1-5)
         Route::post('/rating', [RatingController::class, 'store']);
 
+        // 4.9 Dokumen Legal & Persetujuan Pengguna (GET dokumen/PDF & POST persetujuan wajib 3 dokumen)
+        Route::prefix('legal-documents')->group(function () {
+            Route::get('/', [LegalDocumentApiController::class, 'index']);
+            Route::post('/consent', [LegalDocumentApiController::class, 'storeConsent']);
+            Route::get('/{identifier}/pdf', [LegalDocumentApiController::class, 'streamPdf']);
+            Route::get('/{identifier}', [LegalDocumentApiController::class, 'show']);
+        });
+
         // 5. Endpoint Khusus Admin (/api/v1/admin/*)
         Route::prefix('admin')->middleware('can:access-admin')->group(function () {
             // 5.1 Dashboard Ringkasan Admin
@@ -183,6 +195,14 @@ Route::prefix('v1')->group(function () {
                     ->whereNumber(['moduleId', 'topicId']);
                 Route::delete('/{moduleId}/topic/{topicId}/video', [ModuleTopicVideoController::class, 'destroyForAdmin'])
                     ->whereNumber(['moduleId', 'topicId']);
+                Route::get('/{moduleId}/topic/{topicId}/videos', [ModuleTopicVideoController::class, 'showForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::put('/{moduleId}/topic/{topicId}/videos', [ModuleTopicVideoController::class, 'saveForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::post('/{moduleId}/topic/{topicId}/videos', [ModuleTopicVideoController::class, 'storeForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId']);
+                Route::delete('/{moduleId}/topic/{topicId}/videos/{videoId}', [ModuleTopicVideoController::class, 'destroyItemForAdmin'])
+                    ->whereNumber(['moduleId', 'topicId', 'videoId']);
             });
 
             // 5.4 Manajemen Bank Soal Pre-Test & Post-Test (Bank Umum)
@@ -235,6 +255,16 @@ Route::prefix('v1')->group(function () {
                 Route::get('/{hotline}', [AdminHotlineApiController::class, 'show'])->whereNumber('hotline');
                 Route::match(['put', 'patch'], '/{hotline}', [AdminHotlineApiController::class, 'update'])->whereNumber('hotline');
                 Route::delete('/{hotline}', [AdminHotlineApiController::class, 'destroy'])->whereNumber('hotline');
+            });
+
+            // 5.10 Manajemen Dokumen Legal & PSP (Syarat & Ketentuan, Kebijakan Privasi, Informed Consent & PSP)
+            Route::prefix('legal-documents')->group(function () {
+                Route::get('/', [AdminLegalDocumentApiController::class, 'index']);
+                Route::post('/', [AdminLegalDocumentApiController::class, 'store']);
+                Route::get('/{legalDocument}/pdf', [AdminLegalDocumentApiController::class, 'streamPdf'])->whereNumber('legalDocument');
+                Route::get('/{legalDocument}', [AdminLegalDocumentApiController::class, 'show'])->whereNumber('legalDocument');
+                Route::match(['put', 'patch'], '/{legalDocument}', [AdminLegalDocumentApiController::class, 'update'])->whereNumber('legalDocument');
+                Route::delete('/{legalDocument}', [AdminLegalDocumentApiController::class, 'destroy'])->whereNumber('legalDocument');
             });
         });
     });

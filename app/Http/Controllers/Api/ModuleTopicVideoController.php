@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AddModuleTopicVideoRequest;
 use App\Http\Requests\StoreModuleTopicVideoRequest;
 use App\Models\ModuleTopic;
 use App\Models\ModuleTopicVideo;
@@ -28,9 +29,9 @@ class ModuleTopicVideoController extends Controller
             ], 404);
         }
 
-        $video = $topic->video()->first();
+        $videos = $topic->videos()->get();
 
-        if (! $video) {
+        if ($videos->isEmpty()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Video untuk materi ini belum tersedia.',
@@ -41,7 +42,8 @@ class ModuleTopicVideoController extends Controller
             'success' => true,
             'message' => 'Video materi berhasil dimuat.',
             'data' => [
-                'video' => $this->formatVideo($video),
+                'video' => $this->formatVideo($videos->first()),
+                'videos' => $videos->map(fn (ModuleTopicVideo $video): array => $this->formatVideo($video))->values(),
             ],
         ]);
     }
@@ -53,9 +55,9 @@ class ModuleTopicVideoController extends Controller
         }
 
         $topic = $this->findTopic($moduleId, $topicId);
-        $video = $topic->video()->first();
+        $videos = $topic->videos()->get();
 
-        if (! $video) {
+        if ($videos->isEmpty()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Video untuk materi ini belum tersedia.',
@@ -66,7 +68,8 @@ class ModuleTopicVideoController extends Controller
             'success' => true,
             'message' => 'Video materi berhasil dimuat.',
             'data' => [
-                'video' => $this->formatVideo($video),
+                'video' => $this->formatVideo($videos->first()),
+                'videos' => $videos->map(fn (ModuleTopicVideo $video): array => $this->formatVideo($video))->values(),
             ],
         ]);
     }
@@ -78,16 +81,37 @@ class ModuleTopicVideoController extends Controller
         ModuleTopicVideoService $videoService,
     ): JsonResponse {
         $topic = $this->findTopic($moduleId, $topicId);
-        $wasCreated = ! $topic->video()->exists();
-        $video = $videoService->saveVideo($topic, $request->validated());
+        $wasCreated = ! $topic->videos()->exists();
+        $videos = $videoService->saveVideos($topic, $request->normalizedVideos());
 
         return response()->json([
             'success' => true,
             'message' => $wasCreated ? 'Video materi berhasil ditambahkan.' : 'Video materi berhasil diperbarui.',
             'data' => [
-                'video' => $this->formatVideo($video),
+                'video' => $this->formatVideo($videos->first()),
+                'videos' => $videos->map(fn (ModuleTopicVideo $video): array => $this->formatVideo($video))->values(),
             ],
         ], $wasCreated ? 201 : 200);
+    }
+
+    public function storeForAdmin(
+        AddModuleTopicVideoRequest $request,
+        int $moduleId,
+        int $topicId,
+        ModuleTopicVideoService $videoService,
+    ): JsonResponse {
+        $topic = $this->findTopic($moduleId, $topicId);
+        $video = $videoService->addVideo($topic, $request->validated());
+        $videos = $topic->videos()->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Video materi berhasil ditambahkan.',
+            'data' => [
+                'video' => $this->formatVideo($video),
+                'videos' => $videos->map(fn (ModuleTopicVideo $item): array => $this->formatVideo($item))->values(),
+            ],
+        ], 201);
     }
 
     public function destroyForAdmin(Request $request, int $moduleId, int $topicId): JsonResponse
@@ -96,20 +120,53 @@ class ModuleTopicVideoController extends Controller
             return $denied;
         }
 
-        $video = $this->findTopic($moduleId, $topicId)->video()->first();
+        $topic = $this->findTopic($moduleId, $topicId);
+        $deleted = $topic->videos()->delete();
 
-        if (! $video) {
+        if ($deleted === 0) {
             return response()->json([
                 'success' => false,
                 'message' => 'Video untuk materi ini belum tersedia.',
             ], 404);
         }
 
-        $video->delete();
+        return response()->json([
+            'success' => true,
+            'message' => 'Video materi berhasil dihapus.',
+        ]);
+    }
+
+    public function destroyItemForAdmin(
+        Request $request,
+        int $moduleId,
+        int $topicId,
+        int $videoId,
+        ModuleTopicVideoService $videoService,
+    ): JsonResponse {
+        if ($denied = $this->ensureAdmin($request)) {
+            return $denied;
+        }
+
+        $topic = $this->findTopic($moduleId, $topicId);
+        $exists = $topic->videos()->whereKey($videoId)->exists();
+
+        if (! $exists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Video materi tidak ditemukan.',
+            ], 404);
+        }
+
+        $videoService->deleteVideo($topic, $videoId);
+        $remaining = $topic->videos()->get();
 
         return response()->json([
             'success' => true,
             'message' => 'Video materi berhasil dihapus.',
+            'data' => [
+                'video' => $remaining->first() ? $this->formatVideo($remaining->first()) : null,
+                'videos' => $remaining->map(fn (ModuleTopicVideo $video): array => $this->formatVideo($video))->values(),
+            ],
         ]);
     }
 
@@ -172,6 +229,7 @@ class ModuleTopicVideoController extends Controller
             'youtube_video_id' => $video->youtube_video_id,
             'youtube_embed_url' => $video->embedUrl(),
             'description' => $video->description,
+            'order_index' => $video->order_index,
         ];
     }
 }

@@ -15,6 +15,9 @@ export interface AuthUser {
     fakultas: string | null;
     agama?: string | null;
     pendidikan_terakhir?: string | null;
+    tempat_tinggal?: string | null;
+    pendidikan_terakhir_orang_tua?: string | null;
+    pekerjaan_orang_tua?: string | null;
     menarche_age?: number | null;
     avatar: string | null;
     points: number;

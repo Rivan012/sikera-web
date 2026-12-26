@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -13,6 +14,32 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, Notifiable;
 
     public const ACTIVE_ROLES = ['mahasiswa', 'admin'];
+
+    public const TEMPAT_TINGGAL_KOS = 'Kos/Kontrakan/Asrama';
+
+    public const TEMPAT_TINGGAL_KELUARGA = 'Bersama Orang Tua/Keluarga';
+
+    /**
+     * @var list<string>
+     */
+    public const TEMPAT_TINGGAL_OPTIONS = [
+        self::TEMPAT_TINGGAL_KOS,
+        self::TEMPAT_TINGGAL_KELUARGA,
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const PENDIDIKAN_ORANG_TUA_OPTIONS = [
+        'Tidak Sekolah / Tidak Tamat SD',
+        'SD / MI / Sederajat',
+        'SMP / MTs / Sederajat',
+        'SMA / SMK / MA / Sederajat',
+        'Diploma (D1/D2/D3/D4)',
+        'Sarjana (S1)',
+        'Magister (S2)',
+        'Doktor (S3)',
+    ];
 
     protected $attributes = [
         'role' => 'mahasiswa',
@@ -31,6 +58,9 @@ class User extends Authenticatable
         'gender',
         'agama',
         'pendidikan_terakhir',
+        'tempat_tinggal',
+        'pendidikan_terakhir_orang_tua',
+        'pekerjaan_orang_tua',
         'is_biodata_filled',
         'pretest_completed',
         'posttest_completed',
@@ -75,6 +105,11 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    public function needsBiodata(): bool
+    {
+        return $this->isMahasiswa() && ! $this->is_biodata_filled;
+    }
+
     public function evaluations()
     {
         return $this->hasMany(EvaluationResponse::class);
@@ -116,5 +151,13 @@ class User extends Authenticatable
     public function rating(): HasOne
     {
         return $this->hasOne(Rating::class);
+    }
+
+    /**
+     * @return HasMany<UserLegalConsent, $this>
+     */
+    public function legalConsents(): HasMany
+    {
+        return $this->hasMany(UserLegalConsent::class);
     }
 }

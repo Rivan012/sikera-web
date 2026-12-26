@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EducationalModule;
 use App\Models\ModuleProgress;
 use App\Models\ModuleTopic;
+use App\Models\ModuleTopicVideo;
 use App\Services\EvaluationEligibilityService;
 use App\Services\ModuleBannerService;
 use App\Services\ModuleTopicPdfService;
@@ -80,7 +81,7 @@ class ModuleController extends Controller
             'topics' => fn ($query) => $query->orderBy('order_index')
                 ->with([
                     'quiz' => fn ($quizQuery) => $quizQuery->withCount('questions'),
-                    'video',
+                    'videos',
                 ]),
         ])->findOrFail($id);
 
@@ -94,6 +95,17 @@ class ModuleController extends Controller
             ->toArray();
 
         $topics = $module->topics->map(function ($tp) use ($completedTopicIds, $access, $module) {
+            $videos = $tp->hasPdf()
+                ? $tp->videos->map(fn (ModuleTopicVideo $video): array => [
+                    'id' => $video->id,
+                    'position' => $video->position,
+                    'youtube_video_id' => $video->youtube_video_id,
+                    'youtube_embed_url' => $video->embedUrl(),
+                    'description' => $video->description,
+                    'order_index' => $video->order_index,
+                ])->values()->all()
+                : [];
+
             return [
                 'id' => $tp->id,
                 'topic_code' => $tp->topic_code,
@@ -103,12 +115,8 @@ class ModuleController extends Controller
                 'pdf_url' => $tp->hasPdf() ? url("/api/v1/modules/{$module->id}/topic/{$tp->id}/pdf") : null,
                 'pdf_original_name' => $tp->pdf_original_name,
                 'pdf_size' => $tp->pdf_size,
-                'video' => $tp->hasPdf() && $tp->video ? [
-                    'position' => $tp->video->position,
-                    'youtube_video_id' => $tp->video->youtube_video_id,
-                    'youtube_embed_url' => $tp->video->embedUrl(),
-                    'description' => $tp->video->description,
-                ] : null,
+                'video' => $videos[0] ?? null,
+                'videos' => $videos,
                 'quiz' => $tp->hasPdf() && $tp->quiz ? [
                     'position' => $tp->quiz->position,
                     'total_questions' => $tp->quiz->questions_count,
@@ -395,8 +403,19 @@ class ModuleController extends Controller
     {
         $topic->loadMissing([
             'quiz' => fn ($query) => $query->withCount('questions'),
-            'video',
+            'videos',
         ]);
+
+        $videos = $topic->hasPdf()
+            ? $topic->videos->map(fn (ModuleTopicVideo $video): array => [
+                'id' => $video->id,
+                'position' => $video->position,
+                'youtube_video_id' => $video->youtube_video_id,
+                'youtube_embed_url' => $video->embedUrl(),
+                'description' => $video->description,
+                'order_index' => $video->order_index,
+            ])->values()->all()
+            : [];
 
         return [
             'id' => $topic->id,
@@ -409,12 +428,8 @@ class ModuleController extends Controller
             'pdf_original_name' => $topic->pdf_original_name,
             'pdf_size' => $topic->pdf_size,
             'content_html' => $topic->content_html,
-            'video' => $topic->hasPdf() && $topic->video ? [
-                'position' => $topic->video->position,
-                'youtube_video_id' => $topic->video->youtube_video_id,
-                'youtube_embed_url' => $topic->video->embedUrl(),
-                'description' => $topic->video->description,
-            ] : null,
+            'video' => $videos[0] ?? null,
+            'videos' => $videos,
             'quiz' => $topic->hasPdf() && $topic->quiz ? [
                 'position' => $topic->quiz->position,
                 'total_questions' => $topic->quiz->questions_count,

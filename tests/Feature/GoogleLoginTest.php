@@ -250,4 +250,82 @@ class GoogleLoginTest extends TestCase
                 'Sesi login Google tidak valid atau kedaluwarsa. Silakan mulai ulang login.'
             );
     }
+
+    public function test_mobile_google_login_indicates_needs_biodata_and_completes_via_biodata_api(): void
+    {
+        $token = $this->mockMobileIdentity();
+
+        $loginResponse = $this->postJson('/api/v1/auth/login', ['id_token' => $token])
+            ->assertOk()
+            ->assertJsonPath('data.needs_biodata', true)
+            ->assertJsonPath('data.user.is_biodata_filled', false);
+
+        $apiToken = (string) $loginResponse->json('data.token');
+
+        $this->withToken($apiToken)->getJson('/api/v1/auth/biodata')
+            ->assertOk()
+            ->assertJsonPath('data.needs_biodata', true)
+            ->assertJsonPath('data.options.tempat_tinggal', User::TEMPAT_TINGGAL_OPTIONS);
+
+        $this->withToken($apiToken)->postJson('/api/v1/auth/biodata', [
+            'name' => 'Mahasiswa Google',
+            'usia' => 19,
+            'gender' => 'P',
+            'agama' => 'Islam',
+            'prodi' => 'Keperawatan',
+            'fakultas' => 'Fakultas Kedokteran dan Ilmu Kesehatan (FKIK)',
+            'pendidikan_terakhir' => 'SMA/SMK/MA/Sederajat',
+            'tempat_tinggal' => User::TEMPAT_TINGGAL_KOS,
+            'pendidikan_terakhir_orang_tua' => 'SMA / SMK / MA / Sederajat',
+            'pekerjaan_orang_tua' => 'Wiraswasta / Pedagang',
+        ])->assertOk()
+            ->assertJsonPath('data.is_biodata_filled', true)
+            ->assertJsonPath('data.needs_biodata', false)
+            ->assertJsonPath('data.user.tempat_tinggal', User::TEMPAT_TINGGAL_KOS)
+            ->assertJsonPath('data.user.pendidikan_terakhir_orang_tua', 'SMA / SMK / MA / Sederajat')
+            ->assertJsonPath('data.user.pekerjaan_orang_tua', 'Wiraswasta / Pedagang');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'student@campus.test',
+            'is_biodata_filled' => true,
+            'tempat_tinggal' => User::TEMPAT_TINGGAL_KOS,
+            'pendidikan_terakhir_orang_tua' => 'SMA / SMK / MA / Sederajat',
+            'pekerjaan_orang_tua' => 'Wiraswasta / Pedagang',
+        ]);
+    }
+
+    public function test_web_google_login_redirects_new_user_to_biodata_and_saves_residence_and_parent_info(): void
+    {
+        Socialite::fake('google', SocialiteUser::fake([
+            'id' => 'google-biodata-user',
+            'name' => 'Rani Google',
+            'email' => 'rani.google@gmail.com',
+            'avatar' => 'https://example.test/rani.jpg',
+        ]));
+
+        $this->get(route('google.callback'))->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertRedirect(route('biodata.show'));
+
+        $this->post('/biodata', [
+            'name' => 'Rani Google',
+            'initials' => 'RG',
+            'usia' => 19,
+            'gender' => 'P',
+            'agama' => 'Islam',
+            'prodi' => 'Biologi',
+            'fakultas' => 'Fakultas Matematika dan Ilmu Pengetahuan Alam (FMIPA)',
+            'pendidikan_terakhir' => 'SMA/SMK/MA/Sederajat',
+            'tempat_tinggal' => User::TEMPAT_TINGGAL_KELUARGA,
+            'pendidikan_terakhir_orang_tua' => 'Sarjana (S1)',
+            'pekerjaan_orang_tua' => 'Guru / Dosen',
+        ])->assertRedirectToRoute('mahasiswa.dashboard');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'rani.google@gmail.com',
+            'is_biodata_filled' => true,
+            'tempat_tinggal' => User::TEMPAT_TINGGAL_KELUARGA,
+            'pendidikan_terakhir_orang_tua' => 'Sarjana (S1)',
+            'pekerjaan_orang_tua' => 'Guru / Dosen',
+        ]);
+    }
 }

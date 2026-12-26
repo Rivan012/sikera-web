@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -9,8 +10,21 @@ class UpdateProfileRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        $merged = [];
+
         if (is_string($this->input('nim'))) {
-            $this->merge(['nim' => strtoupper($this->input('nim'))]);
+            $merged['nim'] = strtoupper(trim($this->input('nim')));
+        }
+
+        foreach (['tempat_tinggal', 'pendidikan_terakhir_orang_tua', 'pekerjaan_orang_tua'] as $field) {
+            if ($this->exists($field) && is_string($this->input($field))) {
+                $trimmed = trim($this->input($field));
+                $merged[$field] = $trimmed === '' ? null : $trimmed;
+            }
+        }
+
+        if ($merged !== []) {
+            $this->merge($merged);
         }
     }
 
@@ -31,9 +45,10 @@ class UpdateProfileRequest extends FormRequest
     }
 
     /** @return array<string, mixed> */
-    protected function biodataRules(bool $student): array
+    protected function biodataRules(bool $student, bool $requireResidenceAndParent = false): array
     {
         $biodata = $student ? 'required' : 'nullable';
+        $residenceAndParent = ($student && $requireResidenceAndParent) ? 'required' : 'nullable';
 
         return [
             'initials' => ['nullable', 'string', 'max:50'],
@@ -44,6 +59,9 @@ class UpdateProfileRequest extends FormRequest
             'prodi' => [$biodata, 'string', 'max:255'],
             'fakultas' => ['nullable', 'string', 'max:255'],
             'pendidikan_terakhir' => [$biodata, 'string', 'max:255'],
+            'tempat_tinggal' => [$residenceAndParent, 'string', Rule::in(User::TEMPAT_TINGGAL_OPTIONS)],
+            'pendidikan_terakhir_orang_tua' => [$residenceAndParent, 'string', 'max:100'],
+            'pekerjaan_orang_tua' => [$residenceAndParent, 'string', 'max:150'],
             'menarche_age' => ['nullable', 'integer', 'between:8,25'],
         ];
     }
@@ -58,6 +76,7 @@ class UpdateProfileRequest extends FormRequest
             'integer' => ':attribute harus berupa bilangan bulat.',
             'between.numeric' => ':attribute harus antara :min dan :max tahun.',
             'gender.in' => 'Pilih jenis kelamin yang tersedia.',
+            'tempat_tinggal.in' => 'Pilih tempat tinggal saat ini antara Kos/Kontrakan/Asrama atau Bersama Orang Tua/Keluarga.',
             'email.email' => 'Masukkan alamat email yang valid.',
             'email.unique' => 'Email sudah digunakan akun lain.',
             'email.in' => 'Gunakan email yang terhubung ke akun Google Anda.',
@@ -73,11 +92,22 @@ class UpdateProfileRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'name' => 'Nama lengkap', 'initials' => 'Inisial', 'email' => 'Email',
-            'nim' => 'NIM', 'usia' => 'Usia', 'gender' => 'Jenis kelamin',
-            'prodi' => 'Program studi', 'agama' => 'Agama', 'fakultas' => 'Fakultas',
-            'pendidikan_terakhir' => 'Pendidikan terakhir', 'menarche_age' => 'Usia saat haid pertama',
-            'avatar' => 'Tautan foto', 'current_password' => 'Kata sandi saat ini',
+            'name' => 'Nama lengkap',
+            'initials' => 'Inisial',
+            'email' => 'Email',
+            'nim' => 'NIM',
+            'usia' => 'Usia',
+            'gender' => 'Jenis kelamin',
+            'prodi' => 'Program studi',
+            'agama' => 'Agama',
+            'fakultas' => 'Fakultas',
+            'pendidikan_terakhir' => 'Pendidikan terakhir',
+            'tempat_tinggal' => 'Tempat tinggal saat ini',
+            'pendidikan_terakhir_orang_tua' => 'Pendidikan terakhir orang tua',
+            'pekerjaan_orang_tua' => 'Pekerjaan orang tua',
+            'menarche_age' => 'Usia saat haid pertama',
+            'avatar' => 'Tautan foto',
+            'current_password' => 'Kata sandi saat ini',
         ];
     }
 }

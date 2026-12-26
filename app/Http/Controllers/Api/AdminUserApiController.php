@@ -109,6 +109,9 @@ class AdminUserApiController extends Controller
             'prodi' => $validated['prodi'] ?? null,
             'fakultas' => $validated['fakultas'] ?? null,
             'pendidikan_terakhir' => $validated['pendidikan_terakhir'] ?? null,
+            'tempat_tinggal' => $validated['tempat_tinggal'] ?? null,
+            'pendidikan_terakhir_orang_tua' => $validated['pendidikan_terakhir_orang_tua'] ?? null,
+            'pekerjaan_orang_tua' => $validated['pekerjaan_orang_tua'] ?? null,
             'points' => $validated['points'] ?? 0,
             'is_biodata_filled' => $request->boolean('is_biodata_filled'),
             'pretest_completed' => $request->boolean('pretest_completed'),
@@ -163,7 +166,7 @@ class AdminUserApiController extends Controller
             $user->role = $validated['role'];
         }
 
-        foreach (['usia', 'gender', 'agama', 'prodi', 'fakultas', 'pendidikan_terakhir'] as $nullableField) {
+        foreach (['usia', 'gender', 'agama', 'prodi', 'fakultas', 'pendidikan_terakhir', 'tempat_tinggal', 'pendidikan_terakhir_orang_tua', 'pekerjaan_orang_tua'] as $nullableField) {
             if (array_key_exists($nullableField, $validated)) {
                 $user->{$nullableField} = $validated[$nullableField];
             }
